@@ -1,23 +1,12 @@
 /**
- * The attribution line above a user message a shared-session reader sent.
- *
- * The durable `user/message` source records the share-viewer principal for a
- * caller other than the owner. Chat's `conversation.chat.user.before` chain seat
- * elects that source above the official bubble; this entry supplies only the
- * label and leaves the bubble, actions, and text interaction to Chat. The seat
- * covers the rows a reader can write — user and steering alike — so a reader's
- * interjection states its author once the Host records the input in the Inbox,
- * during that pending window and after admission. A local submission echo
- * carries no source, so the sender sees no author line until the pending row
- * replaces it. The seat receives the durable source unparsed as its `row`
- * props; this module is the only place that recognizes the share-viewer
- * principal and owns the copy.
- *
+ * Labels messages and steering inputs from share viewers. Wait for the Host's recorded source because
+ * local echoes carry no author. Chat owns the bubble and actions.
+ * @see [Understand the implementation](../../README.md#understand-the-implementation)
  * @module @deepseek-ai/dsh-experimental-liveshare/src/client/user-origin
  */
 
 import type { ReactNode } from 'react'
-import type { MatchedShare, PropsLocale, PropsRuntime, SlotMap } from '@deepseek-ai/dsh-client-ui-slots'
+import type { MatchedShare, PropsLocale, PropsRuntime, SlotMap } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: merges Chat's SlotMap and standard declarations into this program.
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { NS } from './locales.ts'

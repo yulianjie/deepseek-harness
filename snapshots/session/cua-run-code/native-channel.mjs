@@ -24,8 +24,10 @@ export function createNativeFixture(selectorPid) {
     let acquired = false
     let generation = 0
     let observed
+    let lastNumberedCount
     let blocked
     let heldCallId
+    let preparedClick
     function dispatch(method, params) {
       if (method === 'getHeldInputs') return held.filter(press => press.connection === connection).map(press => press.kind === 'key'
         ? { kind: 'key', key: press.key, appHandle: press.appHandle, ...press.windowId === undefined
@@ -43,14 +45,16 @@ export function createNativeFixture(selectorPid) {
         return released
       }
       if (method === 'getCapabilities') return { sessionLocked: false, permissions: { accessibility: true, screenRecording: true } }
-      if (method === 'listApps') return [{ id: 'test.fixture', name: 'Fixture', isRunning: true, pid: selectorPid ?? 4 }]
+      if (method === 'listApps') return [{ id: 'test.fixture', identity: null, name: 'Fixture', isRunning: true, pid: selectorPid ?? null }]
+      if (method === 'findApps') return [{ id: 'test.fixture', identity: null, displayName: 'Fixture', isRunning: true,
+        ...(selectorPid === undefined ? {} : { pid: selectorPid }) }]
       if (method === 'getApp') {
         if (params.selector !== 'test.fixture' && (selectorPid === undefined || params.selector !== String(selectorPid))) {
           throw new Error('Unknown fixture application selector')
         }
         acquired = true
         return { appHandle: 'fixture-app', name: 'Fixture', bundleId: 'test.fixture', running: true,
-          authorization: { id: 'a'.repeat(64), name: 'Fixture', executablePath: '/fixture/app', persistable: true } }
+          authorization: { id: 'a'.repeat(64), name: 'Fixture', executablePath: '/fixture/app' } }
       }
       if (!acquired || params.appHandle !== 'fixture-app') throw new Error('Acquire the application before using its handle')
       if (method === 'sendKeyEvent' || method === 'toggleMouse') {
@@ -68,8 +72,19 @@ export function createNativeFixture(selectorPid) {
       if (method === 'listWindows') return [window]
       if (method === 'getState') {
         observed = `fixture-snapshot-${++generation}`
+        const tree = `- [0] AXButton "Increment"\n- AXStaticText "Count: ${state.count}"`
+        let output = tree
+        if (params.showDiff || lastNumberedCount !== undefined) {
+          const row = '1 AXStaticText "Count: ' + state.count + '"'
+          const target = ' for Window: "CUA fixture"'
+          output = !params.showDiff || lastNumberedCount === undefined ? '0 AXButton "Increment"\n' + row
+            : lastNumberedCount === state.count ? 'There has been no change in the accessibility tree' + target + '.'
+            : 'The following is a diff from the previous accessibility tree' + target
+              + '.\n~' + row
+          lastNumberedCount = state.count
+        }
         return { appHandle: 'fixture-app', windowId: params.windowId ?? null, snapshotId: observed,
-          tree: `- [0] AXButton "Increment"\n- AXStaticText "Count: ${state.count}"`, windows: [window], truncated: false }
+          tree: output, windows: [window], truncated: false }
       }
       if (method === 'click') {
         if (params.snapshotId !== observed || params.elementId !== '0') throw new Error('Use the latest Increment element')
@@ -82,8 +97,12 @@ export function createNativeFixture(selectorPid) {
     }
     const stdin = new Writable({ write(chunk, _encoding, callback) {
       try {
-        const { type, id, method, params } = JSON.parse(chunk.toString())
-        if (type === 'cancel' && blocked?.id === id) {
+        const { type, id, method, params, prepare } = JSON.parse(chunk.toString())
+        if (type === 'dispatch' && preparedClick?.id === id) {
+          const result = dispatch('click', preparedClick.params)
+          preparedClick = undefined
+          stdout.write(JSON.stringify({ id, result }) + '\n')
+        } else if (type === 'cancel' && blocked?.id === id) {
           events.push('native-cancelled')
           blocked.control.cancelled.resolve()
           if (!blocked.control.waitForCancellation) blocked.finish({ code: 'NATIVE_CANCELLED', message: 'Fixture input cancelled.' })
@@ -114,6 +133,10 @@ export function createNativeFixture(selectorPid) {
             const started = nextHeldClick
             nextHeldClick = undefined
             started.resolve()
+          } else if (prepare && method === 'click') {
+            preparedClick = { id, params }
+            const pointer = { x: 160, y: 100, gesture: { kind: 'click', count: 1, holdMs: 0 } }
+            stdout.write(JSON.stringify({ type: 'prepare', requestId: id, wait: true, pointer }) + '\n')
           } else {
             const result = dispatch(method, params)
             stdout.write(JSON.stringify({ id, result }) + '\n')

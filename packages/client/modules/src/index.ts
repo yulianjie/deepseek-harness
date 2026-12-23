@@ -1,29 +1,8 @@
 /**
- * Node half of the client module system (`dsh.client` dual-face package): scans
- * the host Loader's entries for packages declaring `dsh.client`, composes the
- * `window.__DSH_BOOT__` entry graph (wire single source: {@link WebBootEntry}
- * in `./client/manifest.ts`) in module-graph order, serves one-or-more-plugin
- * combo scripts plus their source maps, package-local chunks, and the
- * content-revisioned `./assets/*` exports of active client packages,
- * contributes the registration facade, application preloads, bootstrap scripts,
- * and graph to the webserver's index injection table, and provides the
- * `clientModules` service (the HMR node half's registration/notification
- * face).
- *
- * Package reconciliation is incremental by Loader entry name.
- * Every cordis `internal/plugin` emission (fiber construction/disposal) marks
- * the fiber's entry name dirty; a microtask flush reconciles each dirty name
- * against the Loader entries indexed at the start of that flush. Synchronous
- * package resolution must not add or remove Loader entries during reconciliation.
- * The activation pass seeds the same pending names and flushes synchronously,
- * so initial activation and steady state share one implementation. Each
- * reconciliation reads the package manifest and the bundle metadata again,
- * so an entry that restarts after its package was reinstalled or moved
- * publishes them as they are now; an unchanged result publishes nothing and
- * does not read the bundle. The manifest package name identifies the browser
- * module; distinct active Loader sources for that package are a composition
- * error. Bundle rebuilds outside
- * an entry restart reach the graph through {@link ClientModuleRegistry.rebuilt}.
+ * Serves active client bundles and publishes their module graph. Reconcile dirty Loader names against a
+ * fixed entry snapshot. Synchronous package resolution must leave that snapshot valid. Rebuilds outside
+ * entry restarts arrive through {@link ClientModuleRegistry.rebuilt}.
+ * @see [Incremental composition](../README.md#incremental-composition)
  * @module @deepseek-ai/dsh-client-modules
  */
 
@@ -41,19 +20,33 @@ import type { Entry } from '@deepseek-ai/cordis-plugin-loader'
 import type { IndexInjection } from '@deepseek-ai/dsh-host-webserver'
 import type { Principal } from '@deepseek-ai/dsh-typert-protocol'
 import { PACKAGE_ASSET_SEGMENT, packageAssetMediaType } from './assets.ts'
-import { exactPackageSpecifier, parseDshClient, stripClientSuffix } from './client/manifest.ts'
+import { CLIENT_CHUNK_FILE } from './chunks.ts'
+import { exactPackageSpecifier, parseClientIsolation, parseDshClient, stripClientSuffix } from './protocol.ts'
 import { SyncedConfigPublisher } from './config-sync.ts'
-import type { WebBootBatch, WebBootBatchPhase, WebBootEntry, WebBootGraph, WebBootRelease } from './client/manifest.ts'
+import type {
+  ClientIsolation, ClientIsolationFlags, WebBootBatch, WebBootBatchPhase, WebBootEntry, WebBootGraph, WebBootRelease,
+} from './protocol.ts'
 
-export { stripClientSuffix } from './client/manifest.ts'
+export { stripClientSuffix } from './protocol.ts'
 export type {
-  BootManifest, BootModuleRow, BootPluginRow, WebBootBatch, WebBootBatchPhase, WebBootEntry, WebBootGraph, WebBootRelease,
-} from './client/manifest.ts'
+  BootManifest, BootModuleRow, BootPluginRow, ClientIsolation, WebBootBatch, WebBootBatchPhase, WebBootEntry, WebBootGraph, WebBootRelease,
+} from './protocol.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
     /** The web plugin table (provided by the client-modules node half). */
     clientModules: ClientModuleRegistry
+  }
+}
+
+declare module '@deepseek-ai/cordis-plugin-loader' {
+  interface EntryOptions {
+    /**
+     * Test this Client package with script isolation in an iframe (`script`), scoped stylesheets (`style`),
+     * or both (`scriptandstyle`). Omission or null requests neither. Unknown modes and script isolation of
+     * a stage-one (`immediately`) row fail composition. Loaded module records retain their package’s stylesheet choice.
+     */
+    __unstable_enable_client_isolation?: ClientIsolation | null
   }
 }
 
@@ -93,6 +86,9 @@ interface ResolvedPkgMeta {
 interface ClientPackageSource extends ResolvedPkgMeta {
   /** Loader specifier from the active row. */
   loaderName: string
+  /** Validated Loader spelling published in the boot graph. */
+  isolationMode: ClientIsolation | undefined
+  isolation: ClientIsolationFlags
   /** Resolution base of the config tree that owns the row. */
   baseUrl: string
   /** Stable source identity and contribution key. */
@@ -143,6 +139,7 @@ class ClientPackageCompositionError extends AggregateError {
 /** One composed table row: the wire entry plus the resolved package metadata behind it. */
 interface WebPluginRecord {
   entry: WebBootEntry
+  isolation: ClientIsolationFlags
   /** Loader specifier whose active row contributes this browser module. */
   loaderName: string
   /** Loader resolution input that selected this package instance. */
@@ -199,8 +196,6 @@ const COMBO_REVISION_PLACEHOLDER = '0'.repeat(HASH_REVISION_LENGTH)
 const SOURCE_MAP_TRAILER = /(?:\r?\n)?\/\/# sourceMappingURL=[^\r\n]*(?:\r?\n)?$/
 /** Debugger source name appended to page bundles in the WebWorker image. */
 const SOURCE_URL_TRAILER = /(?:\r?\n)?\/\/# sourceURL=([^\r\n]+)(?:\r?\n)?$/
-/** Published package-local client chunk names accepted by the on-demand route. */
-const CLIENT_CHUNK = /^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/
 
 /** Resolve `exports["./client"]` to a relative path, accepting the string and one-level conditional forms. */
 function clientExportOf(pkgName: string, exportsField: unknown): string | undefined {
@@ -284,8 +279,7 @@ function comboUrl(ids: readonly string[], rev: string, sourceMap = false): strin
 /**
  * Browser reference to one combo resource: app-owned browser routes are
  * document-relative, so the route key's leading slash is stripped here, at the
- * boundary between the two halves. The rule and its reasons are owned by
- * .agents/notes/implemented/architecture/2026-09-14-web-document-relative-app-routes.md.
+ * boundary between the two halves. See scripts/verify-client-route-resolution.ts.
  */
 function comboReference(ids: readonly string[], rev: string, sourceMap = false): string {
   return comboUrl(ids, rev, sourceMap).slice(1)
@@ -529,7 +523,7 @@ function buildBatch(
 }
 
 /** Graph row for one bundle rev (the reference carries the rev as its cache-busting query). */
-function graphRow(id: string, rev: string, fields: WebBootRowFields): WebBootEntry {
+function graphRow(id: string, rev: string, fields: WebBootRowFields, isolation: ClientIsolation | undefined): WebBootEntry {
   return {
     id,
     url: comboReference([id], rev),
@@ -537,6 +531,7 @@ function graphRow(id: string, rev: string, fields: WebBootRowFields): WebBootEnt
     ...(fields.inject !== undefined ? { inject: fields.inject } : {}),
     ...(fields.immediately ? { immediately: true } : {}),
     ...(fields.external.length > 0 ? { external: fields.external } : {}),
+    ...(isolation === undefined ? {} : { isolation }),
   }
 }
 
@@ -800,7 +795,7 @@ export class ClientModuleRegistry extends Service {
     if (rev === record.entry.rev) return rev
     const bundle = readFileSync(record.meta.clientPath)
     record.baseline = baseline
-    record.entry = graphRow(id, rev, record.meta)
+    record.entry = { ...record.entry, rev, url: comboReference([id], rev) }
     record.bundle = bundle
     this.composed = this.compose()
     for (const notify of this.rebuildListeners) {
@@ -846,10 +841,10 @@ export class ClientModuleRegistry extends Service {
       .map(id => this.table.get(id))
       .filter((record): record is WebPluginRecord => record !== undefined)
     const bootstrapIds = new Set(bootstrap.map(record => record.entry.id))
+    // A script-isolated row executes in its own Realm, never inside a Main Realm batch.
     const application = entries
-      .filter(entry => !bootstrapIds.has(entry.id))
       .map(entry => this.table.get(entry.id))
-      .filter((record): record is WebPluginRecord => record !== undefined)
+      .filter((record): record is WebPluginRecord => record !== undefined && !bootstrapIds.has(record.entry.id) && !record.isolation.script)
     const artifacts: BatchArtifact[] = []
     for (const records of partitionComboRecords(bootstrap)) {
       artifacts.push(buildBatch('bootstrap', records, this.readSourceMap))
@@ -1101,7 +1096,16 @@ export class ClientModuleRegistry extends Service {
     }
     const resolved = this.resolveMeta(loaderName, baseUrl)
     if (resolved === null) return undefined
-    return { ...resolved, loaderName, baseUrl, sourceKey: this.sourceKey(loaderName, baseUrl) }
+    const isolationMode = entry.options.__unstable_enable_client_isolation ?? undefined
+    const isolation = parseClientIsolation(
+      `loader entry ${JSON.stringify(entry.options.id)} (${resolved.packageName})`,
+      '__unstable_enable_client_isolation',
+      isolationMode,
+    )
+    if (isolation.script && resolved.meta.immediately) {
+      throw new Error(`client-modules: ${resolved.packageName} is a stage-one (immediately) row and cannot isolate its scripts`)
+    }
+    return { ...resolved, loaderName, isolationMode, isolation, baseUrl, sourceKey: this.sourceKey(loaderName, baseUrl) }
   }
 
   private reconcilePackage(packageName: string): boolean {
@@ -1122,7 +1126,7 @@ export class ClientModuleRegistry extends Service {
     const { clientPath } = source.meta
     // Startup and HMR share revisions so unchanged artifacts survive a server restart.
     const baseline = this.readClientBundle(packageName, clientPath, () => this.captureArtifactBaseline(clientPath))
-    const entry = graphRow(packageName, artifactRevision(baseline), source.meta)
+    const entry = graphRow(packageName, artifactRevision(baseline), source.meta, source.isolationMode)
     const current = this.table.get(packageName)
     // A restart that finds the same manifest and bundle metadata leaves the published graph as it is, unread.
     const unchanged = current?.sourceKey === source.sourceKey
@@ -1130,6 +1134,7 @@ export class ClientModuleRegistry extends Service {
     if (unchanged) return false
     this.table.set(packageName, {
       entry,
+      isolation: source.isolation,
       loaderName: source.loaderName,
       sourceKey: source.sourceKey,
       meta: source.meta,
@@ -1198,7 +1203,7 @@ export class ClientModuleRegistry extends Service {
       const fileName = sourceMap ? requested.slice(0, -'.map'.length) : requested
       // The Node Client entry and its split chunks share this directory but
       // must never be served as browser factory scripts.
-      if (!CLIENT_CHUNK.test(fileName) || fileName === 'client.node.js' || fileName.startsWith('client.node.')) return undefined
+      if (!CLIENT_CHUNK_FILE.test(fileName) || fileName === 'client.node.js' || fileName.startsWith('client.node.')) return undefined
       if (resourceUrl !== chunkUrl(record.entry.id, fileName, record.entry.rev, sourceMap)) return undefined
       return { record, fileName, sourceMap, resourceUrl }
     }

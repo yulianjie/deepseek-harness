@@ -1,12 +1,7 @@
 /**
- * Experimental bridge for Claude Code mods. A mod is a DSH plugin built with
- * {@link defineMod} around the mod's `register(on, options)`; this service
- * keeps the loaded mods and raises their events from harness extension
- * points — `session.start` on `agent/created`, `prompt.submit` and
- * `turn.start` on `agent/pre-step`, `tool.call` around `tools/execute`,
- * `turn.complete` on `turn/end`, `session.end` on `agent/disposed`, and
- * `command.run` from the commands a mod registers. The `$` a hook receives is
- * served by {@link createHostOps} over the composed harness services.
+ * Adapts mod registrations to Harness events and commands. Hooks access the composed Host services through
+ * {@link createHostOps}.
+ * @see [Which events your mod receives](../README.md#which-events-your-mod-receives)
  * @module @deepseek-ai/dsh-experimental-claude-code-mods
  */
 
@@ -20,7 +15,6 @@ import type { AssistantMessage, ContentBlock, TokenUsage } from '@deepseek-ai/ds
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { UserMessage } from '@deepseek-ai/dsh-session'
-import { scopeOf } from '@deepseek-ai/dsh-scope'
 import { validateJsonSchemaValue } from '@deepseek-ai/dsh-tools'
 import type { PostToolDecision, ToolExecutionResult, ToolExecutionToken } from '@deepseek-ai/dsh-tools'
 import type { LoadedMod } from './chain.ts'
@@ -424,7 +418,8 @@ export class ClaudeCodeMods extends TypertRemoteService {
       if (modTools.has(exec.name)) return { isError: false, value: text, content: [{ type: 'text', text }] }
       // A built-in tool's success value must satisfy its own output schema: a
       // conforming answer is the tool's result, any other is error-shaped.
-      const definition = ctx.get('tools')?.get(exec.name, agent === undefined ? undefined : scopeOf(agent.ctx))
+      // The definition the pipeline resolved for this call, including a program binding.
+      const definition = exec.definition
       const value = jsonValueOf(answer.result)
       if (definition !== undefined && value !== undefined && validateJsonSchemaValue(definition.output.schema, value).length === 0) {
         return { isError: false, value, content: definition.output.render(exec.arguments, value) }

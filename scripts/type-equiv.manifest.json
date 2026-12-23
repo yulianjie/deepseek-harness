@@ -562,8 +562,38 @@
     {
       "doc": "docs/subsystems/session.md",
       "symbol": "Session",
-      "source": "packages/core/session/src/index.ts",
+      "source": "packages/core/session/src/session.ts"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
+      "symbol": "Session",
+      "source": "packages/core/session-store/src/index.ts",
       "projection": "public-api"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
+      "symbol": "CheckSessionLogResult",
+      "source": "packages/core/session/src/validation.ts"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
+      "symbol": "ReadonlySessionData",
+      "source": "packages/core/session-data/src/data.ts"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
+      "symbol": "SessionData",
+      "source": "packages/core/session-data/src/data.ts"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
+      "symbol": "SessionDataCreateOptions",
+      "source": "packages/core/session-data/src/data.ts"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
+      "symbol": "SessionStateDefinition",
+      "source": "packages/core/session-data/src/data.ts"
     },
     {
       "doc": "docs/subsystems/persistence.md",
@@ -582,7 +612,7 @@
     },
     {
       "doc": "docs/subsystems/persistence.md",
-      "symbol": "CreateSessionOptions",
+      "symbol": "SessionConstructionOptions",
       "source": "packages/core/session/src/types.ts"
     },
     {
@@ -597,23 +627,13 @@
     },
     {
       "doc": "docs/subsystems/persistence.md",
-      "symbol": "RestoredSessionOptions",
-      "source": "packages/core/session/src/types.ts"
-    },
-    {
-      "doc": "docs/subsystems/persistence.md",
-      "symbol": "PrepareSessionOptions",
-      "source": "packages/core/session/src/types.ts"
-    },
-    {
-      "doc": "docs/subsystems/persistence.md",
       "symbol": "SessionPreparationOptions",
-      "source": "packages/core/session/src/preparation.ts"
+      "source": "packages/core/session-store/src/preparation.ts"
     },
     {
       "doc": "docs/subsystems/persistence.md",
       "symbol": "SessionPreparation",
-      "source": "packages/core/session/src/preparation.ts",
+      "source": "packages/core/session-store/src/preparation.ts",
       "projection": "public-api"
     },
     {
@@ -798,6 +818,16 @@
     },
     {
       "doc": "docs/subsystems/tools.md",
+      "symbol": "ToolHostMode",
+      "source": "packages/core/tools/src/contracts.ts"
+    },
+    {
+      "doc": "docs/subsystems/tools.md",
+      "symbol": "ToolGuidance",
+      "source": "packages/core/tools/src/contracts.ts"
+    },
+    {
+      "doc": "docs/subsystems/tools.md",
       "symbol": "ValueSchemaSpec",
       "source": "packages/core/tools/src/schema.ts"
     },
@@ -833,6 +863,11 @@
     },
     {
       "doc": "docs/subsystems/tools.md",
+      "symbol": "ToolCallParent",
+      "source": "packages/core/tools/src/contracts.ts"
+    },
+    {
+      "doc": "docs/subsystems/tools.md",
       "symbol": "ToolExecution",
       "source": "packages/core/tools/src/contracts.ts"
     },
@@ -849,7 +884,7 @@
     {
       "doc": "docs/subsystems/tools.md",
       "symbol": "PtcDispatchLog",
-      "source": "packages/core/tool-executor-ptc/src/runtime-types.ts"
+      "source": "packages/core/tool-registry-ptc/src/runtime-types.ts"
     },
     {
       "doc": "docs/subsystems/tools.md",
@@ -878,18 +913,8 @@
     },
     {
       "doc": "docs/subsystems/tools.md",
-      "symbol": "ToolActivationContext",
-      "source": "packages/core/tools/src/contracts.ts"
-    },
-    {
-      "doc": "docs/subsystems/tools.md",
-      "symbol": "ToolRegistrationOptions",
-      "source": "packages/core/tools/src/contracts.ts"
-    },
-    {
-      "doc": "docs/subsystems/tools.md",
-      "symbol": "ResolvedToolSet",
-      "source": "packages/core/tools/src/contracts.ts"
+      "symbol": "ToolRegistry",
+      "source": "packages/core/tools/src/registry.ts"
     },
     {
       "doc": "docs/subsystems/tools.md",
@@ -969,6 +994,16 @@
     {
       "doc": "docs/subsystems/user-questions.md",
       "symbol": "AskUserQuestionAnswer",
+      "source": "packages/interaction/user-questions/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/user-questions.md",
+      "symbol": "QuestionTimeoutId",
+      "source": "packages/interaction/user-questions/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/user-questions.md",
+      "symbol": "QuestionTimeoutEvent",
       "source": "packages/interaction/user-questions/src/types.ts"
     },
     {
@@ -1365,6 +1400,11 @@
     },
     {
       "doc": "docs/subsystems/filesystem.md",
+      "symbol": "FsWriteBytesOutcome",
+      "source": "packages/fs/fs/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/filesystem.md",
       "symbol": "FsWriteOutcome",
       "source": "packages/fs/fs/src/types.ts"
     },
@@ -1560,13 +1600,13 @@
     },
     {
       "doc": "docs/subsystems/subagent.md",
-      "symbol": "ContinuableCreateRequest",
-      "source": "packages/subagent/subagent/src/types.ts"
+      "symbol": "SubagentSelectModelRequest",
+      "source": "packages/subagent/subagent/src/control-types.ts"
     },
     {
       "doc": "docs/subsystems/subagent.md",
-      "symbol": "ContinuableCreateSpec",
-      "source": "packages/subagent/subagent/src/types.ts"
+      "symbol": "SubagentSelectModelReceipt",
+      "source": "packages/subagent/subagent/src/control-types.ts"
     },
     {
       "doc": "docs/subsystems/subagent.md",
@@ -1642,26 +1682,6 @@
       "doc": "docs/subsystems/spill.md",
       "symbol": "SpillLocator",
       "source": "packages/spill/spill/src/types.ts"
-    },
-    {
-      "doc": "docs/subsystems/workflow.md",
-      "symbol": "WorkflowStartRequest",
-      "source": "packages/workflow/workflow/src/runtime-types.ts"
-    },
-    {
-      "doc": "docs/subsystems/workflow.md",
-      "symbol": "WorkflowMeta",
-      "source": "packages/workflow/workflow/src/types.ts"
-    },
-    {
-      "doc": "docs/subsystems/workflow.md",
-      "symbol": "WorkflowResult",
-      "source": "packages/workflow/workflow/src/types.ts"
-    },
-    {
-      "doc": "docs/subsystems/workflow.md",
-      "symbol": "WorkflowRun",
-      "source": "packages/workflow/workflow/src/runtime-types.ts"
     },
     {
       "doc": "docs/subsystems/lsp.md",
@@ -1956,27 +1976,27 @@
     {
       "doc": "docs/subsystems/client-modules.md",
       "symbol": "WebBootEntry",
-      "source": "packages/client/modules/src/client/manifest.ts"
+      "source": "packages/client/modules/src/protocol.ts"
     },
     {
       "doc": "docs/subsystems/client-modules.md",
       "symbol": "WebBootBatchPhase",
-      "source": "packages/client/modules/src/client/manifest.ts"
+      "source": "packages/client/modules/src/protocol.ts"
     },
     {
       "doc": "docs/subsystems/client-modules.md",
       "symbol": "WebBootBatch",
-      "source": "packages/client/modules/src/client/manifest.ts"
+      "source": "packages/client/modules/src/protocol.ts"
     },
     {
       "doc": "docs/subsystems/client-modules.md",
       "symbol": "WebBootRelease",
-      "source": "packages/client/modules/src/client/manifest.ts"
+      "source": "packages/client/modules/src/protocol.ts"
     },
     {
       "doc": "docs/subsystems/client-modules.md",
       "symbol": "WebBootGraph",
-      "source": "packages/client/modules/src/client/manifest.ts"
+      "source": "packages/client/modules/src/protocol.ts"
     },
     {
       "doc": "docs/subsystems/client-modules.md",
@@ -2155,8 +2175,18 @@
     },
     {
       "doc": "docs/subsystems/session-projection.md",
+      "symbol": "ProjectionStateMeta",
+      "source": "packages/session/session-projection/src/index.ts"
+    },
+    {
+      "doc": "docs/subsystems/session-projection.md",
       "symbol": "ProjectionSnapshot",
       "source": "packages/session/session-projection/src/index.ts"
+    },
+    {
+      "doc": "docs/subsystems/session-projection.md",
+      "symbol": "CachedSnapshotOptions",
+      "source": "packages/session/session-projection-cache/src/index.ts"
     },
     {
       "doc": "docs/subsystems/session-projection.md",
@@ -2215,11 +2245,6 @@
     },
     {
       "doc": "docs/subsystems/feedback.md",
-      "symbol": "MessageFeedbackListRequest",
-      "source": "packages/feedback/message-feedback/src/types.ts"
-    },
-    {
-      "doc": "docs/subsystems/feedback.md",
       "symbol": "MessageFeedbackListValue",
       "source": "packages/feedback/message-feedback/src/types.ts"
     },
@@ -2236,11 +2261,6 @@
     {
       "doc": "docs/subsystems/feedback.md",
       "symbol": "MessageFeedbackDeleteValue",
-      "source": "packages/feedback/message-feedback/src/types.ts"
-    },
-    {
-      "doc": "docs/subsystems/feedback.md",
-      "symbol": "MessageFeedbackSessionNotFound",
       "source": "packages/feedback/message-feedback/src/types.ts"
     },
     {
@@ -2471,6 +2491,11 @@
     },
     {
       "doc": "docs/subsystems/forge.md",
+      "symbol": "ForgeRegistrationHandle",
+      "source": "packages/experimental/forge/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/forge.md",
       "symbol": "ForgeCommit",
       "source": "packages/experimental/forge/src/types.ts"
     },
@@ -2487,6 +2512,11 @@
     {
       "doc": "docs/subsystems/forge.md",
       "symbol": "ChangeRequestState",
+      "source": "packages/experimental/forge/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/forge.md",
+      "symbol": "ChangeRequestStateChange",
       "source": "packages/experimental/forge/src/types.ts"
     },
     {
@@ -2611,28 +2641,18 @@
     },
     {
       "doc": "docs/subsystems/tools.md",
-      "symbol": "ToolModelInput",
-      "source": "packages/core/tools/src/executor.ts"
-    },
-    {
-      "doc": "docs/subsystems/tools.md",
       "symbol": "ToolBatchInput",
-      "source": "packages/core/tools/src/executor.ts"
+      "source": "packages/core/tools/src/registry.ts"
     },
     {
       "doc": "docs/subsystems/tools.md",
       "symbol": "ToolCallResult",
-      "source": "packages/core/tools/src/executor.ts"
+      "source": "packages/core/tools/src/registry.ts"
     },
     {
       "doc": "docs/subsystems/tools.md",
       "symbol": "ToolBatchResult",
-      "source": "packages/core/tools/src/executor.ts"
-    },
-    {
-      "doc": "docs/subsystems/tools.md",
-      "symbol": "ToolExecutor",
-      "source": "packages/core/tools/src/executor.ts"
+      "source": "packages/core/tools/src/registry.ts"
     },
     {
       "doc": "docs/subsystems/core.md",
@@ -2747,6 +2767,16 @@
     {
       "doc": "docs/subsystems/forge.md",
       "symbol": "MergeRequest",
+      "source": "packages/experimental/forge/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/forge.md",
+      "symbol": "ChangeRequestAutoMerge",
+      "source": "packages/experimental/forge/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/forge.md",
+      "symbol": "AutoMergeRequest",
       "source": "packages/experimental/forge/src/types.ts"
     },
     {
@@ -2866,6 +2896,16 @@
     },
     {
       "doc": "docs/subsystems/forge.md",
+      "symbol": "ForgeCommitsUpTo",
+      "source": "packages/experimental/client-ui-forge/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/forge.md",
+      "symbol": "ForgeChangeCommits",
+      "source": "packages/experimental/client-ui-forge/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/forge.md",
       "symbol": "ForgeLocalScope",
       "source": "packages/experimental/client-ui-forge/src/types.ts"
     },
@@ -2892,6 +2932,21 @@
     {
       "doc": "docs/subsystems/forge.md",
       "symbol": "ForgeLocalDiff",
+      "source": "packages/experimental/client-ui-forge/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/forge.md",
+      "symbol": "ForgeLocalWriteFile",
+      "source": "packages/experimental/client-ui-forge/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/forge.md",
+      "symbol": "ForgeLocalWrite",
+      "source": "packages/experimental/client-ui-forge/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/forge.md",
+      "symbol": "ForgeLocalWriteResult",
       "source": "packages/experimental/client-ui-forge/src/types.ts"
     },
     {
@@ -2993,6 +3048,26 @@
       "doc": "docs/subsystems/session.md",
       "symbol": "SessionEventInput",
       "source": "packages/core/session/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
+      "symbol": "ForkCut",
+      "source": "packages/api/session-controller/src/fork-cut.ts"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
+      "symbol": "ForkSetupHook",
+      "source": "packages/api/session-controller/src/commands.ts"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
+      "symbol": "ForkPlan",
+      "source": "packages/api/session-controller/src/commands.ts"
+    },
+    {
+      "doc": "docs/subsystems/session.md",
+      "symbol": "ForkPlanner",
+      "source": "packages/api/session-controller/src/commands.ts"
     },
     {
       "doc": "docs/subsystems/forge.md",
@@ -3101,6 +3176,16 @@
     },
     {
       "doc": "docs/subsystems/forge.md",
+      "symbol": "ChangeRequestActivityItem",
+      "source": "packages/experimental/forge/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/forge.md",
+      "symbol": "ChangeRequestActivity",
+      "source": "packages/experimental/forge/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/forge.md",
       "symbol": "ForgeReviewChange",
       "source": "packages/experimental/forge/src/types.ts"
     },
@@ -3133,6 +3218,36 @@
       "doc": "docs/subsystems/forge.md",
       "symbol": "ForgeAnnotationSource",
       "source": "packages/experimental/client-ui-forge/src/client/changes-service.ts"
+    },
+    {
+      "doc": "docs/subsystems/shell.md",
+      "symbol": "ShellDialect",
+      "source": "packages/shell/shell/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/shell.md",
+      "symbol": "ShellProgram",
+      "source": "packages/shell/shell/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/sandbox.md",
+      "symbol": "SandboxRunner",
+      "source": "packages/sandbox/sandbox/src/index.ts"
+    },
+    {
+      "doc": "docs/subsystems/sandbox.md",
+      "symbol": "SandboxBackendDescription",
+      "source": "packages/sandbox/sandbox/src/index.ts"
+    },
+    {
+      "doc": "docs/subsystems/otel.md",
+      "symbol": "ShellImplementation",
+      "source": "packages/telemetry/otel/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/otel.md",
+      "symbol": "ExecutionEnvironmentSnapshot",
+      "source": "packages/telemetry/otel/src/types.ts"
     }
   ]
 }

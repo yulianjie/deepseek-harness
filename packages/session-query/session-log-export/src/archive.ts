@@ -1,23 +1,7 @@
 /**
- * Host-side session-log download: streams one ZIP archive whose files are the
- * sessions' logical session logs plus every referenced attachment. Each log
- * is read through a persistence read handle and serialized here as canonical
- * JSONL — one header line, then one line per validated event — so every
- * backend (JSONL, SQLite, future) exports identically. The root log uses the
- * current generation's canonical `session[.vN].jsonl` name; each subagent
- * descendant uses `subagents/<id>/session[.vN].jsonl`; each image referenced by any included log
- * under `media/<attachmentId>.<ext>` (content-addressed, so one archive never
- * duplicates a shared image); each generic file sits under
- * `files/<prefix>/<digest>/<name>` and streams from the attachment store. No
- * manifest is written. Before each live session's log read, the SessionStore
- * flush barrier makes the current in-memory log durable; cold sessions need no
- * barrier. Request abort and response-consumer cancellation share one producer
- * signal and terminate the active compressor.
- * Compression runs on the host with fflate's streaming Zip API, so the archive
- * bytes are produced incrementally and the host never holds the whole archive
- * in one buffer; production waits for consumer pull whenever the response queue
- * reaches its byte high-water mark, so a slow consumer bounds accumulation to
- * the fixed 64 KiB response queue plus one synchronous fflate push.
+ * Streams canonical JSONL and referenced attachments into a ZIP. Flush each live Session before reading
+ * it. Stop the compressor on either cancellation path and respect backpressure between synchronous pushes.
+ * @see [Download flow](../README.md#download-flow)
  * @module
  */
 
@@ -368,7 +352,9 @@ export async function* sessionLogZipEntries(
       for (const node of nodes) {
         signal?.throwIfAborted()
         const id = node.session.header.id
-        if (seen.has(id)) continue
+        // Only delegated subagents are descendant logs; a side conversation or an ordinary fork that retained
+        // its source id is a separate conversation.
+        if (node.session.header.origin !== 'subagent' || seen.has(id)) continue
         seen.add(id)
         await flushLiveSessionLog(deps, id, signal)
         const content = await readSessionLogText(deps.sessionPersistence, id, signal)

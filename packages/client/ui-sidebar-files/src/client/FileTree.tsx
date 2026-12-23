@@ -1,19 +1,14 @@
 /**
- * A controlled file tree Component Factory over flat entries. The caller owns
- * the data, which directories are expanded, each directory's listing
- * state, and what a click does; the tree derives each entry's level from its
- * path, adds the directories the paths imply, orders every drawn level, and
- * draws the rows and their icons. It redraws when its
- * props or the occurrence's local selection change, and orders a drawn level
- * again only when the names or directory kinds in that level change. Given a
- * query to highlight, it marks each occurrence of the query inside a name.
+ * Renders flat paths as a tree. Callers own expansion, listing state and click behavior. Reorder a level
+ * only when its names or directory kinds change.
+ * @see [Reusable tree Factory](../../README.md#reusable-tree-factory)
  */
 import { memo, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
-import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
+import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import { FileTypeIcon, classifyFileType, IconFolderCloseRegular, IconFolderOpenRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { FileTypeIcon, classifyFileType, IconFolderCloseRegular, IconFolderOpenRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from './locales.ts'
 import { matchRanges } from './search-tree.ts'
 import css from './FileTree.module.css'
@@ -81,9 +76,9 @@ export interface FileTreeInput {
   readonly directories?: Readonly<Record<string, TreeDirectoryState>> | undefined
   /** Text whose occurrences inside each name are highlighted, ignoring case; nothing is highlighted without it. */
   readonly highlight?: string | undefined
-  /** Key of the file to mark as current, when it is drawn. */
+  /** Key of the row to mark as current, when it is drawn: a file a tab shows, or a directory it revealed. */
   readonly current?: string | undefined
-  /** Receives the current file's main button while drawn. @param row - the button, or `null` once it goes. */
+  /** Receives the current row's main button while drawn. @param row - the button, or `null` once it goes. */
   readonly currentRef?: ((row: HTMLElement | null) => void) | undefined
   /**
    * A directory row was pressed.
@@ -111,7 +106,7 @@ export interface FileTreeInput {
   readonly rowTriggerProps?: ((entry: TreeEntry, kind: 'file' | 'directory') => ContextMenuTriggerProps) | undefined
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotFactoryMap {
     /** A controlled file tree over caller-supplied entries; the caller decides what a click does. */
     'sidebar.files.tree': {
@@ -224,10 +219,13 @@ function Entry({ node, tree }: { node: TreeNode; tree: TreeContext }): ReactNode
   const label = <Name name={entry.name} highlight={input.highlight} />
   if (kind === 'directory') {
     const expanded = tree.expanded.has(entry.path)
+    const current = entry.path === input.current
     return (
       <li className={css.item} data-files-entry="directory" data-files-path={entry.path}>
-        <div className={css.row}>
-          <button type="button" className={clsx(css.action, hidden)} aria-expanded={expanded} onClick={() => { input.onToggle(entry, !expanded) }}
+        <div className={clsx(css.row, current && css.current)}>
+          <button type="button" className={clsx(css.action, hidden)} aria-expanded={expanded} aria-current={current || undefined}
+            ref={current ? input.currentRef : undefined}
+            onClick={() => { input.onToggle(entry, !expanded) }}
             {...input.rowTriggerProps?.(entry, 'directory')}>
             {expanded ? <IconFolderOpenRegular className={css.icon} /> : <IconFolderCloseRegular className={css.icon} />}
             {label}

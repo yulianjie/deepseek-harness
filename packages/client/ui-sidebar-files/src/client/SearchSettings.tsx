@@ -1,22 +1,15 @@
 /**
- * The search settings panel edits the navigator's draft of excluded directories.
- * The navigator saves it when the panel closes, including through the magnifier.
- * The `.gitignore` choice above the list is saved as soon as it changes, as
- * the hidden-entry control in the search bar is.
- *
- * It floats over the navigator below the search field. The field that adds a
- * directory stays above the list, which alone scrolls; a new rule goes to the
- * top. The header's restore control appears while the list differs from the
- * default list in any way, order included, and replaces it with that list. The close control, Escape, and focus leaving the panel request
- * closure; focus moving to the magnifier leaves closure to its click.
+ * Save exclusion drafts on close and apply ignore-file settings immediately. When focus returns to the
+ * magnifier, let its click close the panel so it cannot reopen on the same gesture.
+ * @see [Search](../../README.md#search)
  */
 import { useId, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import clsx from 'clsx'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   IconCloseOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular, Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from './locales.ts'
 import {
   addRule, defaultRules, isDefaultRules, removeRule, setRuleEnabled, type ExclusionRule, type RuleInvalidReason,
@@ -66,7 +59,7 @@ export function SearchSettings({ rules, respectGitignore, onRespectGitignore, tr
       }}
       onBlur={(event) => {
         const next = event.relatedTarget
-        if (next instanceof Node && (event.currentTarget.contains(next) || trigger.current?.contains(next) === true)) return
+        if (event.currentTarget.contains(next) || trigger.current?.contains(next) === true) return
         onClose(false)
       }}
     >

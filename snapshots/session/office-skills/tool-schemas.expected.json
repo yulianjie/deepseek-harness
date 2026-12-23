@@ -470,84 +470,6 @@
       }
     },
     {
-      "name": "workflow",
-      "description": "Run a JavaScript workflow script that orchestrates subagents at scale. Use this for work that fans out across many independent pieces — an audit over many files, a migration, multi-angle research, adversarial verification of findings — where you write the orchestration as a script instead of delegating turn by turn.\n\nScript-body hooks:\n- `agent(prompt, opts?): Promise<any>` — run one subagent to completion. Without `opts.schema` it resolves to the child's final text; with `opts.schema` (an object-rooted JSON Schema using ONLY type/properties/required/additionalProperties/items/enum/const/oneOf) it resolves to the validated object. Resolves `null` when the child fails (filter with `.filter(Boolean)`). Other opts: `label` (display), `phase` (progress group), and independent `provider`/`model` LLM target overrides.\n- `pipeline(items, ...stages): Promise<any[]>` — run each item through the stages independently with NO barrier between stages (prefer this for multi-stage work). Each stage receives `(prev, item, index)`. A stage throw drops that ITEM to `null` and skips its remaining stages.\n- `parallel(thunks): Promise<any[]>` — run zero-argument functions concurrently and await ALL of them (a barrier; use only when a stage genuinely needs every prior result together). A throwing thunk resolves to `null`.\n- `phase(title)` — start a progress phase; `log(message)` — narrate progress; `args` — the tool call's `args` input, verbatim.\n\nMisused hooks (bad arguments, unknown options, unsupported schemas, tripped caps) end the whole script instead of producing `null`. The script has no filesystem, network, timer, or Node.js APIs; the agents do the work.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "script": {
-            "type": "string",
-            "description": "The plain JavaScript body, not TypeScript and without an `export const meta` statement; top-level await is allowed. End with `return <value>`; the JSON-serializable value is this tool's result."
-          },
-          "meta": {
-            "type": "object",
-            "description": "The workflow identity as plain JSON, not code.",
-            "additionalProperties": true,
-            "properties": {
-              "name": {
-                "type": "string",
-                "description": "Short kebab-case workflow name."
-              },
-              "description": {
-                "type": "string",
-                "description": "One-line description of what the workflow does."
-              },
-              "whenToUse": {
-                "type": "string",
-                "description": "Optional guidance on when this workflow applies."
-              },
-              "phases": {
-                "type": "array",
-                "description": "Optional phase declarations matched by phase() calls.",
-                "items": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "properties": {
-                    "title": {
-                      "type": "string",
-                      "description": "The phase title phase() calls match by exact string."
-                    },
-                    "detail": {
-                      "type": "string",
-                      "description": "Optional one-line description of the phase."
-                    },
-                    "provider": {
-                      "type": "string",
-                      "description": "Optional provider override this phase is expected to use."
-                    },
-                    "model": {
-                      "type": "string",
-                      "description": "Optional model override this phase is expected to use."
-                    }
-                  },
-                  "required": [
-                    "title"
-                  ]
-                }
-              }
-            },
-            "required": [
-              "name",
-              "description"
-            ]
-          },
-          "args": {
-            "type": "object",
-            "description": "Optional JSON input exposed to the script as the `args` global (wrap a bare list as a field, e.g. {\"files\": [...]}).",
-            "additionalProperties": true
-          },
-          "run_in_background": {
-            "type": "boolean",
-            "description": "Run as a background job: return a job id immediately instead of waiting; the return value arrives with the completion notice."
-          }
-        },
-        "required": [
-          "script",
-          "meta"
-        ]
-      }
-    },
-    {
       "name": "write",
       "description": "Create or fully replace a UTF-8 text file.",
       "parameters": {
@@ -628,6 +550,110 @@
           },
           "required": [
             "objective"
+          ]
+        }
+      },
+      {
+        "name": "document_convert",
+        "description": "Convert a document to another format. Return a temporary file to copy to its destination with the shell.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "string",
+              "description": "Path to doc, docx, odt, xls, xlsx, ods, ppt, pptx, or odp; not modified."
+            },
+            "format": {
+              "type": "string",
+              "description": "Word: pdf, docx, odt, txt. Excel: pdf, xlsx, ods, csv. PowerPoint: pdf, pptx, odp.",
+              "enum": [
+                "pdf",
+                "docx",
+                "odt",
+                "txt",
+                "xlsx",
+                "ods",
+                "csv",
+                "pptx",
+                "odp"
+              ]
+            },
+            "sheet": {
+              "type": "string",
+              "description": "Exact worksheet name for CSV only; required when the workbook has several sheets."
+            }
+          },
+          "required": [
+            "input",
+            "format"
+          ]
+        }
+      },
+      {
+        "name": "document_recalculate",
+        "description": "Recalculate spreadsheet formulas. Return a temporary workbook to copy to its destination with the shell.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "string",
+              "description": "Path to an xls, xlsx, or ods workbook; not modified."
+            },
+            "format": {
+              "type": "string",
+              "description": "Output workbook format.",
+              "enum": [
+                "xlsx",
+                "ods"
+              ]
+            }
+          },
+          "required": [
+            "input",
+            "format"
+          ]
+        }
+      },
+      {
+        "name": "document_render",
+        "description": "Render document pages, slides, or worksheet areas as images you can view.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "string",
+              "description": "Path to doc, docx, odt, xls, xlsx, ods, ppt, pptx, odp, or pdf; not modified."
+            },
+            "pages": {
+              "type": "array",
+              "description": "Distinct one-based pages or slides; omit for all. Spreadsheets use sheet and range instead.",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "sheet": {
+              "type": "string",
+              "description": "Exact worksheet name; omit to render every visible sheet."
+            },
+            "range": {
+              "type": "string",
+              "description": "A1 range, such as A1:H40; requires sheet. Omit for the used area."
+            },
+            "dpi": {
+              "type": "integer",
+              "description": "Resolution from 24 to 600; default 144."
+            },
+            "renderer": {
+              "type": "string",
+              "description": "Rendering backend; omit to use the first available for this file type. poppler renders pdf only.",
+              "enum": [
+                "libreoffice",
+                "poppler"
+              ]
+            }
+          },
+          "required": [
+            "input"
           ]
         }
       },
@@ -791,102 +817,6 @@
         "parameters": {
           "type": "object",
           "properties": {}
-        }
-      },
-      {
-        "name": "office_convert",
-        "description": "Convert a document to another format. Return a temporary file to copy to its destination with the shell.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "input": {
-              "type": "string",
-              "description": "Path to doc, docx, odt, xls, xlsx, ods, ppt, pptx, or odp; not modified."
-            },
-            "format": {
-              "type": "string",
-              "description": "Word: pdf, docx, odt, txt. Excel: pdf, xlsx, ods, csv. PowerPoint: pdf, pptx, odp.",
-              "enum": [
-                "pdf",
-                "docx",
-                "odt",
-                "txt",
-                "xlsx",
-                "ods",
-                "csv",
-                "pptx",
-                "odp"
-              ]
-            },
-            "sheet": {
-              "type": "string",
-              "description": "Exact worksheet name for CSV only; required when the workbook has several sheets."
-            }
-          },
-          "required": [
-            "input",
-            "format"
-          ]
-        }
-      },
-      {
-        "name": "office_recalculate",
-        "description": "Recalculate spreadsheet formulas. Return a temporary workbook to copy to its destination with the shell.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "input": {
-              "type": "string",
-              "description": "Path to an xls, xlsx, or ods workbook; not modified."
-            },
-            "format": {
-              "type": "string",
-              "description": "Output workbook format.",
-              "enum": [
-                "xlsx",
-                "ods"
-              ]
-            }
-          },
-          "required": [
-            "input",
-            "format"
-          ]
-        }
-      },
-      {
-        "name": "office_render",
-        "description": "Render document pages, slides, or worksheet areas as images you can view.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "input": {
-              "type": "string",
-              "description": "Path to doc, docx, odt, xls, xlsx, ods, ppt, pptx, odp, or pdf; not modified."
-            },
-            "pages": {
-              "type": "array",
-              "description": "Distinct one-based pages or slides; omit for all. Spreadsheets use sheet and range instead.",
-              "items": {
-                "type": "integer"
-              }
-            },
-            "sheet": {
-              "type": "string",
-              "description": "Exact worksheet name; omit to render every visible sheet."
-            },
-            "range": {
-              "type": "string",
-              "description": "A1 range, such as A1:H40; requires sheet. Omit for the used area."
-            },
-            "dpi": {
-              "type": "integer",
-              "description": "Resolution from 24 to 600; default 144."
-            }
-          },
-          "required": [
-            "input"
-          ]
         }
       },
       {
@@ -1145,84 +1075,6 @@
           },
           "required": [
             "queries"
-          ]
-        }
-      },
-      {
-        "name": "workflow",
-        "description": "Run a JavaScript workflow script that orchestrates subagents at scale. Use this for work that fans out across many independent pieces — an audit over many files, a migration, multi-angle research, adversarial verification of findings — where you write the orchestration as a script instead of delegating turn by turn.\n\nScript-body hooks:\n- `agent(prompt, opts?): Promise<any>` — run one subagent to completion. Without `opts.schema` it resolves to the child's final text; with `opts.schema` (an object-rooted JSON Schema using ONLY type/properties/required/additionalProperties/items/enum/const/oneOf) it resolves to the validated object. Resolves `null` when the child fails (filter with `.filter(Boolean)`). Other opts: `label` (display), `phase` (progress group), and independent `provider`/`model` LLM target overrides.\n- `pipeline(items, ...stages): Promise<any[]>` — run each item through the stages independently with NO barrier between stages (prefer this for multi-stage work). Each stage receives `(prev, item, index)`. A stage throw drops that ITEM to `null` and skips its remaining stages.\n- `parallel(thunks): Promise<any[]>` — run zero-argument functions concurrently and await ALL of them (a barrier; use only when a stage genuinely needs every prior result together). A throwing thunk resolves to `null`.\n- `phase(title)` — start a progress phase; `log(message)` — narrate progress; `args` — the tool call's `args` input, verbatim.\n\nMisused hooks (bad arguments, unknown options, unsupported schemas, tripped caps) end the whole script instead of producing `null`. The script has no filesystem, network, timer, or Node.js APIs; the agents do the work.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "script": {
-              "type": "string",
-              "description": "The plain JavaScript body, not TypeScript and without an `export const meta` statement; top-level await is allowed. End with `return <value>`; the JSON-serializable value is this tool's result."
-            },
-            "meta": {
-              "type": "object",
-              "description": "The workflow identity as plain JSON, not code.",
-              "additionalProperties": true,
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "description": "Short kebab-case workflow name."
-                },
-                "description": {
-                  "type": "string",
-                  "description": "One-line description of what the workflow does."
-                },
-                "whenToUse": {
-                  "type": "string",
-                  "description": "Optional guidance on when this workflow applies."
-                },
-                "phases": {
-                  "type": "array",
-                  "description": "Optional phase declarations matched by phase() calls.",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": true,
-                    "properties": {
-                      "title": {
-                        "type": "string",
-                        "description": "The phase title phase() calls match by exact string."
-                      },
-                      "detail": {
-                        "type": "string",
-                        "description": "Optional one-line description of the phase."
-                      },
-                      "provider": {
-                        "type": "string",
-                        "description": "Optional provider override this phase is expected to use."
-                      },
-                      "model": {
-                        "type": "string",
-                        "description": "Optional model override this phase is expected to use."
-                      }
-                    },
-                    "required": [
-                      "title"
-                    ]
-                  }
-                }
-              },
-              "required": [
-                "name",
-                "description"
-              ]
-            },
-            "args": {
-              "type": "object",
-              "description": "Optional JSON input exposed to the script as the `args` global (wrap a bare list as a field, e.g. {\"files\": [...]}).",
-              "additionalProperties": true
-            },
-            "run_in_background": {
-              "type": "boolean",
-              "description": "Run as a background job: return a job id immediately instead of waiting; the return value arrives with the completion notice."
-            }
-          },
-          "required": [
-            "script",
-            "meta"
           ]
         }
       },

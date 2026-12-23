@@ -1,19 +1,8 @@
 /**
- * Wire types of the `workspaceFiles` Remote namespace. Types only: generated
- * Remote clients consume this module without Host runtime code.
- *
- * Two path vocabularies leave here, and each method uses exactly one:
- *
- * - `read`, `readBytes`, `stat`, and `changes` name a file by its absolute path in the
- *   filesystem's execution world, because their consumer is the Client
- *   resource system, whose `dsh-resource://file/session/<id>/<path>` address carries that
- *   same path.
- * - `list` speaks workspace paths — the same syntax its `path` argument accepts —
- *   because its consumer is a tree rooted at the workspace root.
- * - `search` reports `/`-joined workspace-relative paths, and its query and
- *   exclusions use the same relative syntax, because its consumer is the same
- *   workspace tree.
- *
+ * Shares path types with generated Clients without importing Host code. File resources use absolute
+ * execution-host paths, listings use workspace paths and search uses slash-separated paths relative to the
+ * workspace.
+ * @see [Addressing and paths](../README.md#addressing-and-paths)
  * @module @deepseek-ai/dsh-api-workspace-files/types
  */
 
@@ -112,8 +101,9 @@ export interface WorkspaceDirectoryEntry {
 export interface WorkspaceDirectoryListing {
   /**
    * The listed directory as a workspace path, relative to the workspace root
-   * and empty for the root itself. A child's path is this value joined with
-   * {@link WorkspaceDirectoryEntry.name} by `/`.
+   * and empty for the root itself: the resolved directory when it is inside the
+   * root, and its child names below the root when a link on its path resolves outside. A child's
+   * path is this value joined with {@link WorkspaceDirectoryEntry.name} by `/`.
    */
   readonly path: string
   /**
@@ -211,7 +201,10 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'workspace-file/watch-unsupported': { readonly path: string }
     /** No entry exists at that path inside the workspace. */
     'workspace-file/not-found': { readonly path: string }
-    /** The directory listing or watch path resolves outside the Session's workspace root. */
+    /**
+     * The directory listing or watch path resolves outside the Session's
+     * workspace root, and the path the backend resolved does not descend from that root.
+     */
     'workspace-file/outside-workspace': { readonly path: string }
     /** The requested page exceeds the configured byte cap; nothing is returned. */
     'workspace-file/too-large': { readonly path: string; readonly limit: number }
@@ -229,3 +222,20 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     }
   }
 }
+
+/** Request to open or reveal one Host path on the Host desktop. */
+export interface DesktopFileOpenRequest {
+  /** File-manager navigation when requested; omission uses the default application. */
+  readonly action?: 'reveal'
+  /** Registered application identifier; ignored for reveal. Omission preserves the operating system default. */
+  readonly application?: string
+  /** Host filesystem path; Session-aware callers resolve workspace-relative paths first. */
+  readonly path: string
+}
+
+/** Confirmation that the Host handed a path to its native opener. */
+export interface DesktopFileOpenValue {
+  readonly opened: true
+}
+
+export type { NativeFileApplication } from '@deepseek-ai/dsh-native-command/types'

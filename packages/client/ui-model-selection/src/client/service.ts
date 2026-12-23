@@ -1,16 +1,7 @@
 /**
- * ModelDirectoryResolver (`ctx.modelDirectories`): the root owner of per-session
- * {@link ModelDirectory} instances. Both selection entries (the /model popup
- * and the composer model seat) resolve their session's directory through
- * this service, which is what makes the dual entry one shared state.
- *
- * Per-session storage follows the client service pattern (InputTriggerService /
- * CommandUiRuntime): a lazy service-internal map whose entry is deleted by the
- * owning scope's disposer. The host `dsh-scope` ScopedLayers registry does
- * does not belong here: it derives scope from the host carrier mechanism
- * (object-keyed), while client scopes tag contexts with branded SessionId
- * strings, and it models global+shadow named registries — this is a
- * per-session singleton with no global layer to merge.
+ * Shares one lazily created ModelDirectory between the composer and /model for each Session ID. Release
+ * the directory when its owning scope ends.
+ * @see [Understand the implementation](../../README.md#understand-the-implementation)
  */
 import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
 import { Service } from '@deepseek-ai/cordis'
@@ -35,7 +26,7 @@ interface LiveState {
 
 /** The `ctx.modelDirectories` session model-selection service. */
 export class ModelDirectoryResolver extends Service {
-  static inject = ['sessions', 'remote', 'remote.session']
+  static inject = ['sessions', 'remote', 'remote.session', 'remote.models', 'remote.subagents']
 
   private readonly live: LiveState = { directories: new WeakMapWithValues() }
   private readonly catalog: ModelCatalogDirectory
@@ -74,9 +65,16 @@ export class ModelDirectoryResolver extends Service {
     const existing = live.directories.get(binding)
     if (existing !== undefined) return existing
     const directory = new ModelDirectory(
-      this.ctx.remote.session,
+      (selection) => {
+        const address = sessions.subagentAddress(sessionId)
+        return address === undefined
+          ? this.ctx.remote.session.selectModel({ sessionId, ...selection })
+          : this.ctx.remote.subagents.selectModelByUser({
+            childSessionId: sessionId, ...selection,
+          })
+      },
       sessionId,
-      () => sessions.subagentAddress(sessionId) === undefined,
+      () => sessions.subagentAddress(sessionId),
       this.catalog,
       binding.session.projections.faceOf('modelSelection'),
       () => binding.session.getSnapshot().blank,

@@ -8,7 +8,7 @@ The experimental [`dsh-experimental-worktree`](../../packages/experimental/workt
 
 The calling Session's current directory selects the source repository. Creation pins the requested local commit, branch, or tag before allocating the checkout; omission selects `HEAD`. A request may instead ask to fetch a remote-tracking branch of a configured remote first, which fetches only that branch and pins the fetched commit. Each name must identify a new branch and an unused checkout path. The operation neither fetches other commits or missing objects nor copies staged, unstaged, untracked, or ignored files from the source checkout.
 
-The default destination is `<current checkout root>/.agents/worktrees/<name>`. `repositoryRoot` is the top-level directory of the caller’s current checkout; a linked checkout therefore contains its own pool. The service writes a `.gitignore` containing `*` and a trailing newline only when its allocation creates the configured pool directory. Existing files and ignore rules are preserved. The calling Session’s existing sandbox policy must permit writes to the destination and shared Git administration directory. Successful Git setup precedes the working-directory change.
+The default destination is `<current checkout root>/.agents/worktrees/<name>`. `repositoryRoot` is the top-level directory of the caller’s current checkout; a linked checkout therefore contains its own pool. The service writes a `.gitignore` containing `*` and a trailing newline only when its allocation creates the configured pool directory. Existing files and ignore rules are preserved. The calling Session’s existing sandbox policy must permit writes to the destination and shared Git administration directory; a Session that works in a linked worktree holds the latter through the [linked-worktree grant](../../packages/experimental/sandbox-policy-git/README.md). Successful Git setup precedes the working-directory change.
 
 `ctx.worktrees.enter(agent, { name })` moves the Session into an existing worktree in the pool of the checkout it works in. The `enter_worktree` tool calls it first for a named request without a start revision, and calls `create` only when it reports `WORKTREE_NOT_FOUND`. The directory must lie inside that pool and be a registered worktree of the repository: a missing name, an unregistered directory, and a link that leaves the pool fail with `WORKTREE_NOT_FOUND`. Entry changes neither Git state nor files and records itself in the Session log.
 
@@ -137,7 +137,7 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ### `ctx.worktrees` — `WorktreeService`
 
-Creates retained Git worktrees under the mounted filesystem and sandbox providers, moves Sessions into and out of them, records each creation and entry in the Session log, and reclaims a clean, unreferenced checkout when the Session that created it is archived.
+Creates retained Git worktrees under the mounted filesystem and sandbox providers, moves Sessions into and out of them, records each creation and entry in the Session log, and reclaims a clean, unreferenced checkout when the Session that created it is archived. A worktree is a directory on this machine, so the service refuses with `WORKTREE_HOST_UNSUPPORTED` a creation or entry while the Session's tool calls run on an execution host, and the selection of an execution host while the Session's directory is in a worktree its log records.
 
 ```ts cordis-catalog
 /**
@@ -156,6 +156,8 @@ Creates retained Git worktrees under the mounted filesystem and sandbox provider
  * @throws {WorktreeError} for an invalid request, a fetch request whose `from` is not a remote-tracking branch of a
  *   configured remote, an existing branch or path, or a failed, oversized, or timed-out command, including the
  *   fetch; a failure after allocation keeps its `name` and `code` and adds retained-artifact context.
+ * @throws {WorktreeError} `WORKTREE_HOST_UNSUPPORTED` before request validation, any command, or any
+ *   directory allocation when the Session's tool calls run on an execution host.
  */
 async create( agent: Agent, request: CreateWorktreeRequest = {}, signal?: AbortSignal, onPhase?: (phase: CreateWorktreePhase) => void, ): Promise<CreatedWorktree>
 
@@ -190,6 +192,8 @@ async restore( agent: Agent, request: RestoreWorktreeRequest, signal?: AbortSign
  *   `WORKTREE_NOT_FOUND` when the pool holds no registered worktree of that name, a command failure, and
  *   `WORKTREE_UNAVAILABLE` after service disposal; or the working-directory service's error when the
  *   registered directory no longer exists.
+ * @throws {WorktreeError} `WORKTREE_HOST_UNSUPPORTED` before request validation or any command when the Session's
+ *   tool calls run on an execution host.
  */
 async enter(agent: Agent, request: EnterWorktreeRequest, signal?: AbortSignal): Promise<EnteredWorktree>
 

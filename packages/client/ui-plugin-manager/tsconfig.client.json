@@ -40,7 +40,13 @@
       "path": "../ui-primitives"
     },
     {
-      "path": "../modules"
+      "path": "../ui-conversation/tsconfig.client.json"
+    },
+    {
+      "path": "../ui-input-trigger"
+    },
+    {
+      "path": "../modules/tsconfig.client.json"
     },
     {
       "path": "../ui-renderer"
@@ -50,6 +56,9 @@
     },
     {
       "path": "../ui-slots"
+    },
+    {
+      "path": "../ui-theme/tsconfig.client.json"
     },
     {
       "path": "../../util/crypto"

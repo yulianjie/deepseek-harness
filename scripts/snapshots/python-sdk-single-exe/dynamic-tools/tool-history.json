@@ -47,6 +47,7 @@
           "tools": [
             "apply_patch",
             "ask_user_question",
+            "cordis_inspect",
             "create_goal",
             "edit",
             "get_goal",
@@ -73,7 +74,6 @@
             "wait_agent",
             "web_fetch",
             "web_search",
-            "workflow",
             "write"
           ]
         },
@@ -109,6 +109,7 @@
           "tools": [
             "apply_patch",
             "ask_user_question",
+            "cordis_inspect",
             "create_goal",
             "edit",
             "get_goal",
@@ -136,7 +137,6 @@
             "wait_agent",
             "web_fetch",
             "web_search",
-            "workflow",
             "write"
           ]
         },
@@ -186,6 +186,7 @@
           "tools": [
             "apply_patch",
             "ask_user_question",
+            "cordis_inspect",
             "create_goal",
             "edit",
             "get_goal",
@@ -212,7 +213,6 @@
             "wait_agent",
             "web_fetch",
             "web_search",
-            "workflow",
             "write"
           ]
         },
