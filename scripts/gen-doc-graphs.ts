@@ -90,6 +90,7 @@ const GROUP_ORDER = [
   'hooks',
   'session-persistence',
   'session-query',
+  'session-search',
   'session-title',
   'telemetry',
   'storage',
@@ -278,7 +279,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Applies source policy and shared HTTP request dispatch; credential verification belongs to ConnectionAuthentication, and API adapters register endpoints and streams.',
   },
   {
-    key: 'connection.authentication',
+    key: 'connection:authentication',
     pkg: 'client-connection',
     title: 'Connection authentication provider registry',
     mode: 'seam',
@@ -293,7 +294,55 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'seam',
     implementations: ['experimental-forge-github', 'forge-gitlab'],
     consumers: ['experimental-forge-session', 'experimental-client-ui-forge'],
-    note: 'Providers map remote and change request URLs, look up change requests by head branch, and read status in batches; watchers of one change request share one polling loop.',
+    note: 'Providers register here; the registry maps remote and change request URLs, looks up change requests by head branch, and probes whether a host is ready.',
+  },
+  {
+    key: 'forge:status',
+    pkg: 'experimental-forge',
+    title: 'Change request status polling',
+    mode: 'service',
+    consumers: ['experimental-forge-session', 'experimental-client-ui-forge'],
+    note: 'Watches snapshots and briefs through the polling loop the forge registry shares among watchers, and reads complete checks on demand.',
+  },
+  {
+    key: 'forge:actions',
+    pkg: 'experimental-forge',
+    title: 'Change request actions',
+    mode: 'service',
+    consumers: ['experimental-client-ui-forge'],
+    note: 'Delegates changes to a change request itself, such as marking ready, merging, branch updates, check reruns, and review requests, to its provider and polls the change request afterwards.',
+  },
+  {
+    key: 'forge:code',
+    pkg: 'experimental-forge',
+    title: 'Change request code reads',
+    mode: 'service',
+    consumers: ['experimental-client-ui-forge'],
+    note: 'Reads diffs, commits, comparisons, merge bases, and file texts of a change request through its provider.',
+  },
+  {
+    key: 'forge:review',
+    pkg: 'experimental-forge',
+    title: 'Change request reviews',
+    mode: 'service',
+    consumers: ['experimental-client-ui-forge'],
+    note: 'Reads and writes review threads, submits reviews, and keeps viewed marks through the provider, announcing each accepted change.',
+  },
+  {
+    key: 'forge:discussion',
+    pkg: 'experimental-forge',
+    title: 'Change request discussion',
+    mode: 'service',
+    consumers: ['experimental-client-ui-forge'],
+    note: 'Reads the description and activity of a change request and adds conversation comments through its provider.',
+  },
+  {
+    key: 'forge:viewer',
+    pkg: 'experimental-forge',
+    title: 'Signed-in user change request lists',
+    mode: 'service',
+    consumers: ['experimental-client-ui-forge'],
+    note: 'Names the providers that list the signed-in user’s change requests and reads and counts those lists.',
   },
   {
     key: 'forgeSession',
@@ -316,8 +365,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Git worktree creation',
     mode: 'seam',
     implementations: ['experimental-worktree'],
-    consumers: ['experimental-tool-worktree'],
-    note: 'Explicit experimental creation from a pinned local commit. Existing write permissions govern checkout and shared Git metadata; the working-directory service owns the resulting Session directory.',
+    consumers: ['experimental-tool-worktree', 'client-ui-worktree', 'experimental-client-ui-forge'],
+    note: 'Explicit experimental creation from a pinned local commit, and the request, creation, and restoration of the worktree a new Session starts in. Existing write permissions govern checkout and shared Git metadata; the working-directory service owns the resulting Session directory.',
+  },
+  {
+    key: 'worktreeUi',
+    pkg: 'client-ui-worktree',
+    title: 'Worktree surfaces Remote',
+    mode: 'service',
+    note: 'Streams the worktree state of each followed Session from `ctx.worktrees`, forwards the New Session option\'s request and the creation card\'s actions to that service, and makes a message entering the next-turn queue wait for the requested worktree.',
   },
   {
     key: 'execHosts',
@@ -376,6 +432,11 @@ const SERVICE_ROLES: ServiceRole[] = [
     key: 'cuaAccess', pkg: 'cua', title: 'Computer Use permission controls',
     mode: 'core', consumers: ['cua'],
     note: 'The native provider owns application consent and cancellation; the optional Client page queries and changes those decisions through its Remote.',
+  },
+  {
+    key: 'cuaTools', pkg: 'cua', title: 'Computer use tools for Agent presets',
+    mode: 'core', consumers: ['tool-cua'],
+    note: 'A preset mounts the tool, guidance and optional skill together. The native provider owns authorization and the private program runtime.',
   },
   {
     key: 'cuaPrograms', pkg: 'cua', title: 'Computer Use program environments',
@@ -676,8 +737,8 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'DeepSeek account',
     mode: 'service',
     implementations: [],
-    consumers: ['deepseek-auth', 'llm-deepseek-account'],
-    note: 'The Host owns browser authorization and local credentials and releases per-request credentials to DeepSeek request authentication; the account model route registers its running-task report, and UI consumers receive state without tokens.',
+    consumers: ['deepseek-account-notifications', 'deepseek-chat-import', 'llm-deepseek-account'],
+    note: 'The Host owns browser authorization and local credentials, registers the account sign-in as a credential source with DeepSeek request authentication, and authorizes the Harness API requests of the notification service and the chat import; the account model route registers its running-task report, and UI consumers receive state without tokens.',
   },
   {
     key: 'deepseekAuth',
@@ -685,8 +746,17 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'DeepSeek request authentication',
     mode: 'service',
     implementations: [],
-    consumers: ['llm-deepseek-account', 'llm-deepseek-api-key', 'web-deepseek-api', 'web-search-deepseek'],
-    note: 'Every DeepSeek API consumer names the credential kinds its API accepts; the service orders the API key and the account sign-in by billing, binds each to its deployment, and releases request headers.',
+    consumers: ['deepseek-account', 'llm-deepseek-account', 'llm-deepseek-api-key', 'web-deepseek-api', 'web-search-deepseek'],
+    note: 'Every DeepSeek model API consumer names the credential kinds its API accepts; the service orders the API key and the account sign-in by billing, binds each to its deployment, and releases request headers. The account service registers the sign-in as a source.',
+  },
+  {
+    key: 'deepseekAccountNotifications',
+    pkg: 'deepseek-account-notifications',
+    title: 'DeepSeek account notifications',
+    mode: 'service',
+    implementations: [],
+    consumers: ['client-ui-account-notifications'],
+    note: 'Serves the notification list, one notification\'s content, and interaction reports of the signed-in account to the browser; each request goes to the Harness API with the authorization the account service releases.',
   },
   {
     key: 'authorization',
@@ -775,7 +845,16 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'seam',
     implementations: ['session-query-sqlite'],
     consumers: ['session-reference', 'tool-session-query'],
-    note: 'The interface supplies exact reads, filters, and traces; its concrete backend adds full-text reconciliation, ranking, snippets, and cursor generations, while the model consumer owns workspace authority and cursor-free rendering.',
+    note: 'The interface supplies exact reads, filters, and traces; its concrete backend adds full-text reconciliation, ranking, snippets, and cursor generations. The model consumer reads traces and events here and searches through ctx.sessionSearch.',
+  },
+  {
+    key: 'sessionSearch',
+    pkg: 'session-search',
+    title: 'Standalone session full-text search',
+    mode: 'seam',
+    implementations: ['session-search-sqlite'],
+    consumers: ['api-session-controller', 'tool-session-query'],
+    note: 'Declares streamed cross-session, workspace, and single-session full-text search with UTF-16 highlight spans, decoupled from persistence and observation APIs.',
   },
   {
     key: 'fileReferences',
@@ -893,6 +972,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'core',
     consumers: ['api-session-controller', 'headless'],
     note: 'Reads the default ModelSelection from volatile Config and saves selections through the profile editor.',
+  },
+  {
+    key: 'auxiliaryModel',
+    pkg: 'auxiliary-model',
+    title: 'Auxiliary model selection',
+    mode: 'core',
+    consumers: ['api-settings-controller', 'session-title-llm', 'experimental-translator', 'experimental-auto-review', 'timeline'],
+    note: 'Selects a model and reasoning effort for each active task from profile settings.',
   },
   {
     key: 'agentLoop',
@@ -1042,7 +1129,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'seam',
     implementations: ['compaction-basic'],
     consumers: ['compaction-basic'],
-    note: 'The basic backend consumes post-step pressure and request-error recovery events; there is no model-facing compact tool.',
+    note: 'The basic backend consumes post-step pressure and failed-request recovery events; there is no model-facing compact tool.',
   },
   {
     key: 'subagents',
@@ -1144,15 +1231,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'core',
     consumers: ['harness-dev-context'],
     note: 'The web-runtime row advertises one URL for its Web GUI: the configured publicUrl, otherwise the listener origin; DSH_WEB_URL, the startup URL, and harness-dev-context read the same value.',
-  },
-  {
-    key: 'config',
-    pkg: 'client-config',
-    title: 'Browser synced configuration lookup',
-    mode: 'service',
-    implementations: ['client-modules'],
-    consumers: [],
-    note: 'Types-only declaration; the client-modules plugin face provides the read-only lookup of each package\'s current synced Config.',
   },
   {
     key: 'clientModules',
@@ -1279,7 +1357,7 @@ function renderCapabilitySeams(pkgs: Pkg[], services: readonly ServiceEntry[]): 
     const svc = nodeId('svc', role.key)
     const owner = nodeId('pkg', role.pkg)
     addNode(owner, role.pkg)
-    addNode(svc, `ctx.${role.key}<br/>${role.title}`)
+    addNode(svc, `ctx.${role.key.replaceAll(':', '.')}<br/>${role.title}`)
     addEdge(owner, svc)
     for (const impl of role.implementations ?? []) {
       addNode(nodeId('pkg', impl), impl)
@@ -1297,7 +1375,7 @@ function renderCapabilitySeams(pkgs: Pkg[], services: readonly ServiceEntry[]): 
   lines.push(...nodes.values(), ...[...edges].sort(), ...[...companionEdges].sort())
   lines.push('```', '', '| ctx key | Role | Owner | Implementations | Direct consumers | Companion plugins | Note |', '| --- | --- | --- | --- | --- | --- | --- |')
   for (const role of SERVICE_ROLES) {
-    lines.push(`| \`ctx.${role.key}\` | \`${role.mode}\` | ${pkgLink(pkgsByShort.get(role.pkg), role.pkg)} | ${pkgList(role.implementations, pkgsByShort)} | ${pkgList(role.consumers, pkgsByShort)} | ${pkgList(role.companions, pkgsByShort)} | ${tableCell(role.note)} |`)
+    lines.push(`| \`ctx.${role.key.replaceAll(':', '.')}\` | \`${role.mode}\` | ${pkgLink(pkgsByShort.get(role.pkg), role.pkg)} | ${pkgList(role.implementations, pkgsByShort)} | ${pkgList(role.consumers, pkgsByShort)} | ${pkgList(role.companions, pkgsByShort)} | ${tableCell(role.note)} |`)
   }
   lines.push('', ...maintenanceFooter(maintenance))
   return lines.join('\n')
@@ -1878,13 +1956,21 @@ function renderLifecycle(): string {
     `  Driver->>LLM: bound prepared call through ${mermaidCode('llm/stream')} waterfall`,
     '  LLM-->>Driver: StreamChunk*',
     `  Driver-->>SDK: ${mermaidCode('agent/assistant-stream')} chunk*`,
-    '  alt final adapter or terminal in-band request failure',
+    '  opt final adapter or terminal in-band request failure',
     `    Driver->>Session: ${mermaidCode('assistant/attempt')}`,
     `    Driver-->>SDK: ${mermaidCode('agent/assistant-stream')} committed end`,
-    `    Driver->>Hooks: ${mermaidCode('agent/request-error')} waterfall`,
-    '    Hooks-->>Driver: return retry action or preserve the original error',
+    '  end',
+    `  Driver->>Hooks: ${mermaidCode('agent/request-finish')} waterfall`,
+    '  Hooks-->>Driver: return retry action or keep the default outcome',
+    '  alt listener returned retry',
+    '    opt attempt did not fail',
+    `      Driver->>Session: ${mermaidCode('assistant/attempt')}`,
+    `      Driver-->>SDK: ${mermaidCode('agent/assistant-stream')} committed end`,
+    '    end',
     '    Note over Driver,LLM: retry in the open step: prepare and reconcile the same rendered assembly without repeating pre-step or users',
-    '  else model request succeeded',
+    '  else failed request without retry',
+    '    Driver-->>Driver: the original failure ends the step',
+    '  else reply kept',
     `  Driver->>Session: ${mermaidCode('assistant/message')}`,
     `  Driver-->>SDK: ${mermaidCode('agent/assistant-stream')} committed end`,
     '  Driver->>Tools: classify pending call by executionMode',
@@ -1915,9 +2001,9 @@ function renderLifecycle(): string {
     `  Driver-->>SDK: ${mermaidCode('agent/status')} idle`,
     '```',
     '',
-    'The `assistant/message` event records every successful provider call, including content-less and `max-tokens` finishes, and embeds the exact compact timed stream. Empty content stays out of derived history. A failed, retried, cancelled, or stream-error attempt that reaches settlement without a surface message records its stream as `assistant/attempt`. Live `agent/assistant-stream` chunk frames are transient; replay reads either durable settlement, and a hard process loss before settlement leaves no durable attempt stream.',
+    'The `assistant/message` event records every successful provider call that no `agent/request-finish` listener retries, including content-less and `max-tokens` finishes, and embeds the exact compact timed stream. Empty content stays out of derived history. A failed, retried, cancelled, or stream-error attempt that reaches settlement without a surface message records its stream as `assistant/attempt`. Live `agent/assistant-stream` chunk frames are transient; replay reads either durable settlement, and a hard process loss before settlement leaves no durable attempt stream.',
     '',
-    '`dsh-compaction-basic` uses `agent/pre-step` for pressure before request derivation and `agent/request-error` only for canonical context overflow. Once either trigger qualifies, optional tool-result pruning runs before summary selection. Recovery runs within the open step and retries only when pruning or summarization advances the surface replacement generation; otherwise the original request error remains authoritative. Each retry prepares its call and reconciles the retained rendered assembly before request derivation, without repeating assembly, pre-step, or user admission.',
+    '`dsh-compaction-basic` uses `agent/pre-step` for pressure before request derivation and `agent/request-finish` only for canonical context overflow. On overflow, optional tool-result pruning runs before summary selection. Recovery runs within the open step and retries only when pruning or summarization advances the surface replacement generation; otherwise the original request error remains authoritative. Each retry prepares its call and reconciles the retained rendered assembly before request derivation, without repeating assembly, pre-step, or user admission.',
     '',
     'The returned `agent/pre-step` decision is authoritative; listeners wrapping `next()` preserve downstream messages and `startsRequestSeries` unless replacement is intentional. Steering and injected context pass through the same waterfall after a later claim operation takes their next-step batch.',
     '',

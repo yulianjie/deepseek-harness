@@ -162,6 +162,7 @@ describe('optional bundles', () => {
       '@deepseek-ai/dsh-experimental-forge-session',
       '@deepseek-ai/dsh-experimental-client-ui-forge',
       '@deepseek-ai/dsh-experimental-tool-worktree',
+      '@deepseek-ai/dsh-client-ui-worktree',
     ]) {
       expect(flattenRows(composeEntries(shipped)).some(row => row.name === moduleName)).toBe(false)
       expect(rows.filter(row => row.name === moduleName && row.disabled !== true)).toHaveLength(1)
@@ -200,7 +201,7 @@ describe('optional bundles', () => {
       const warnings: string[] = []
       const composed = composeEntries([...shipped, ...selected], warning => warnings.push(warning))
       expect(warnings).toEqual([])
-      for (const id of ['preset-standard', 'preset-chat', 'preset-cordis', 'preset-ptc', 'preset-minimal']) {
+      for (const id of ['preset-chat', 'preset-ptc', 'preset-standard', 'preset-minimal']) {
         expect(presetRows(composed, id)).toEqual(presetRows(baseline, id))
       }
       const ids = flattenRows(composed).map(row => row.id)
@@ -217,11 +218,13 @@ describe('optional bundles', () => {
     ]) expect(names).toContain(name)
     expect(composed.find(row => row.id === 'optional-persistent-terminals')?.isolate).toEqual({ terminals: true })
     const search = composed.find(row => row.id === 'optional-session-search')
-    expect(search?.isolate).toEqual({ sessionQuery: true })
+    expect(search?.isolate).toBeUndefined()
     expect(search?.config).toEqual([
-      { id: 'optional-session-query-sqlite', name: '@deepseek-ai/dsh-session-query-sqlite', config: { path: ':memory:', openAt: 'first-search' } },
       { id: 'optional-tool-session-query', name: '@deepseek-ai/dsh-tool-session-query' },
     ])
+    const index = composed.find(row => row.id === 'session-search-sqlite')
+    expect(index?.name).toBe('@deepseek-ai/dsh-session-search-sqlite')
+    expect(index?.config).toEqual({ warmup: true })
     expect(composed.find(row => row.id === 'session-query-sqlite')?.config).toEqual({ path: ':memory:', openAt: 'never' })
     expect(composed.find(row => row.id === 'session-title-llm')?.disabled).toBe(true)
     expect(composed.find(row => row.id === 'optional-session-title-all-prompts')?.name)
@@ -259,7 +262,7 @@ describe('optional bundles', () => {
       walk((row.config as { plugins: PresetRow[] }).plugins)
       return flat
     }
-    for (const id of ['preset-standard', 'preset-cordis', 'preset-ptc']) {
+    for (const id of ['preset-standard', 'preset-ptc']) {
       const plugins = presetPlugins(id)
       for (const plugin of [
         { id: 'time-context', name: '@deepseek-ai/dsh-time-context' },
@@ -270,7 +273,7 @@ describe('optional bundles', () => {
         expect(matches[0]?.disabled).not.toBe(true)
       }
     }
-    for (const id of ['preset-standard', 'preset-cordis', 'preset-ptc']) {
+    for (const id of ['preset-standard', 'preset-ptc']) {
       for (const rowId of ['tool-subagent', 'tool-subagent-fork']) {
         expect(presetPlugins(id).find(plugin => plugin.id === rowId)?.config).not.toHaveProperty('toolFilter')
       }

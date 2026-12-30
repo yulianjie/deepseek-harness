@@ -40,7 +40,7 @@ const node = process.execPath
 const fake = fileURLToPath(new URL('fixtures/fake-openssh.ts', import.meta.url))
 const fakeScp = fileURLToPath(new URL('fixtures/fake-scp.ts', import.meta.url))
 const sourceEntry = fileURLToPath(new URL('../../exec-host/src/daemon-entry.ts', import.meta.url))
-const metadata = { version: '1.0.0-test-source', protocol: { major: 1, minor: 0 }, capabilities: [], node: '^24.22.3 || >=26.13.1' }
+const metadata = { version: '1.0.0-test-source', protocol: { major: 2, minor: 0 }, capabilities: [], node: '^24.22.3 || >=26.13.1' }
 // A source daemon imports the tsx hook first, so its workspace imports resolve to `src/` without a built `lib/`.
 const hook = daemonSourceHook(sourceEntry)
 const source = `// dsh-exec-host-daemon ${JSON.stringify(metadata)}\n`
@@ -109,7 +109,7 @@ async function boot(setup: Setup = {}): Promise<{ ctx: Context; knownHosts: stri
   await writeFile(configPath, lines.join('\n') + '\n')
   context = new Context()
   context.baseUrl = pathToFileURL(root).href + '/'
-  await context.plugin(Loader)
+  await context.use(Loader)
   context.loader.builtins.include = Include
   for (const [specifier, plugin] of modules) context.loader.builtins[specifier] = plugin
   await context.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(configPath).href } })
@@ -232,7 +232,8 @@ describe.skipIf(process.platform === 'win32')('native SSH file copies through Lo
     expect(await readFile(knownHosts, 'utf8')).toBe(`box-key ssh-ed25519 ${keyBase64}\n`)
     expect(JSON.parse(await readFile(`${statePath}.scp`, 'utf8'))).toEqual([
       '-s', '-S', join(directory, 'fake ssh'), '-F', configFile, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
-      '-o', `UserKnownHostsFile="${knownHosts}" "${join(directory, 'user_known_hosts')}"`, '-o', 'ControlPath=none',
+      '-o', `UserKnownHostsFile="${knownHosts}" "${join(directory, 'user_known_hosts')}"`, '-o', 'ConnectTimeout=10',
+      '-o', 'ControlPath=none',
       '-o', 'Compression=yes', '-l', '8', '--', localPath, `login@box:${remotePath}`,
     ])
     const received = join(directory, 'received')
@@ -252,6 +253,17 @@ describe.skipIf(process.platform === 'win32')('native SSH file copies through Lo
       .rejects.toBeInstanceOf(SshHostKeyUntrustedError)
     expect(existsSync(`${statePath}.scp`)).toBe(false)
     expect(existsSync(request.remotePath)).toBe(false)
+  })
+
+  it('applies the configured connection timeout to SCP copies', async () => {
+    const directory = await realpath(await mkdtemp(join(tmpdir(), 'dsh-rx-ssh-')))
+    root = directory
+    const { ctx, statePath } = await boot({ nativeCopy: true, config: { hostKeys: [fingerprint], connectTimeoutMs: 1500 } })
+    const source = join(directory, 'source')
+    const destination = join(directory, 'destination')
+    await writeFile(source, 'exact')
+    await ctx.execHosts.copy(ctx.execHosts.handle('box'), { direction: 'upload', localPath: source, remotePath: destination }, { signal: new AbortController().signal })
+    expect(JSON.parse(await readFile(`${statePath}.scp`, 'utf8'))).toContain('ConnectTimeout=2')
   })
 
   it('stops waiting for confirmation on cancellation without recording a later answer', async () => {
@@ -399,7 +411,7 @@ describe('SSH transport through real Loader composition', () => {
   })
 
   it('asks a person to trust an unknown host key and records it only when they agree', async () => {
-    const { ctx, knownHosts } = await boot()
+    const { ctx, knownHosts } = await boot({ state: { connectTimeout: '10' } })
     const untrusted = daemonPid(ctx)
     await expect(untrusted).rejects.toBeInstanceOf(SshHostKeyUntrustedError)
     await expect(untrusted).rejects.toThrow(`SSH host key of box.example is not trusted. After verifying it on the host, add its fingerprint to hostKeys:\nED25519 ${fingerprint}`)
@@ -415,6 +427,11 @@ describe('SSH transport through real Loader composition', () => {
       detail: `Trust the SSH host key of box.example? Compare with \`ssh-keygen -lf\` of the host's /etc/ssh/ssh_host_*_key.pub:\nED25519 ${fingerprint}`,
     }])
     expect(await readFile(knownHosts, 'utf8')).toBe(`box.example ssh-ed25519 ${keyBase64}\n`)
+  })
+
+  it('bounds each SSH connection attempt by the configured timeout, rounding up to whole seconds', async () => {
+    const { ctx } = await boot({ state: { connectTimeout: '2' }, config: { hostKeys: [fingerprint], connectTimeoutMs: 1500 } })
+    await expect(daemonPid(ctx)).resolves.toMatch(/^\d+$/)
   })
 
   it('uses keys the user already trusts without fetching, under the alias OpenSSH records and a home-relative file', async () => {
@@ -586,11 +603,14 @@ describe('SSH transport through real Loader composition', () => {
     const owner = new Context()
     const base = {
       handle: 'box', host: 'box', daemonPath: '/opt/daemon.js', node: 'node', hostKeys: [],
-      ssh: ['ssh'], sshKeygen: ['ssh-keygen'], scp: ['scp'], killGraceMs: 1, maxOutputBytes: 1,
+      ssh: ['ssh'], sshKeygen: ['ssh-keygen'], connectTimeoutMs: 10_000, scp: ['scp'], killGraceMs: 1, maxOutputBytes: 1,
     }
     expect(() => { SshTransport.apply(owner, { ...base, daemonPath: 'daemon.js' }) }).toThrow('daemonPath must be an absolute path on the destination')
     expect(() => { SshTransport.apply(owner, { ...base, host: '-oProxyCommand=x' }) }).toThrow('host must not start with a dash')
     expect(() => { SshTransport.apply(owner, { ...base, ssh: ['ssh', '-o', 'StrictHostKeyChecking=no'] }) }).toThrow('tool prefixes must not contain options')
+    expect(() => { SshTransport.apply(owner, { ...base, connectTimeoutMs: 0 }) }).toThrow()
+    expect(() => SshTransport.Config({ host: 'box', connectTimeoutMs: 0 })).toThrow()
+    expect(SshTransport.Config({ host: 'box' }).connectTimeoutMs).toBe(10_000)
     expect(() => { SshTransport.apply(owner, { ...base, knownHostsFile: 'known_hosts' }) }).toThrow('knownHostsFile must be an absolute path')
     expect(() => { SshTransport.apply(owner, { ...base, bootstrap: { ripgrep: { sources: ['file:///registry'] } } }) }).toThrow('Expected a plain HTTP or HTTPS npm registry base URL')
     expect(() => { SshTransport.apply(owner, { ...base, nodeRuntimeFile: node } as never) }).toThrow('nodeRuntimeFile')

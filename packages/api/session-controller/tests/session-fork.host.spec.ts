@@ -2,7 +2,6 @@
 import {
   prepareStoredSession,
   MemorySessionDataService,
-  createLiveSession,
   createUnpublishedSession,
   mountAgentLoopTestDependencies,
   mountAgentLoopTestHarness,
@@ -13,7 +12,7 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
-import type { Agent, AgentHandle, CreateAgentFromDataOptions, CreateAgentOptions } from '@deepseek-ai/dsh-agent'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import { BasicCompactionEngine } from '@deepseek-ai/dsh-compaction-basic'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { type ToolCallId, createMessage, createUserMessage, type ReasoningEffortId } from '@deepseek-ai/dsh-llm'
@@ -53,40 +52,25 @@ class InMemoryChildSessionData extends PersistedSessionDataService {
 
 async function composed(workspaces: readonly Workspace[] = []): Promise<Context> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
-  await ctx.plugin(InMemoryChildSessionData)
-  await ctx.plugin(SessionProjectionRegistry)
-  await ctx.plugin(SystemPrompt, { personaPrefix: '' })
-  await ctx.plugin(AgentRegistry)
+  await ctx.use(SessionStore)
+  await ctx.use(InMemoryChildSessionData)
+  await ctx.use(SessionProjectionRegistry)
+  await ctx.use(SystemPrompt, { personaPrefix: '' })
+  await ctx.use(AgentRegistry)
   await installSessionReadTestServices(ctx)
   ctx.provide('workspaceRegistry', { list: () => workspaces, archivedSessionIds: [] } as never)
   ctx.agents.setFactory({
-    createAgent: async (ownerCtx: Context, options: CreateAgentOptions): Promise<AgentHandle> => {
-      const session = await createLiveSession(ctx, {
-        id: options.sessionId,
-        ...options.seed === undefined ? {} : { seed: [...options.seed] },
-        ...options.meta === undefined ? {} : { meta: options.meta },
-        ...options.inheritedEventCount === undefined
-          ? {}
-          : { inheritedEventCount: options.inheritedEventCount },
-      })
-      const agent = {} as Agent
-      const agentCtx = ownerCtx
-      Object.assign(agent, { id: session.id, session, status: 'idle', ctx: agentCtx })
-      await options.setup?.(agentCtx, agent)
-      await registerTestAgent(ctx, agent)
-      return { agent, dispose: () => Promise.resolve() }
-    },
-    resume: () => Promise.reject(new Error('fork test sources are live')),
-    createFromData: async (ownerCtx: Context, data: SessionData, options: CreateAgentFromDataOptions): Promise<AgentHandle> => {
-      const session = prepareStoredSession(ctx, data, { mode: options.mode })
+    async start(ownerCtx, request) {
+      if (request.kind !== 'data') throw new Error('expected a forked Session')
+      const { data } = request
+      const session = prepareStoredSession(ctx, data, { mode: 'create' })
       ctx.effect(function* () {
         yield ctx.sessions.enter(session)
         ctx.sessions.announce(session)
       }, 'fork-test.createFromData()')
       const agent = {} as Agent
       Object.assign(agent, { id: session.id, session, status: 'idle', ctx: ownerCtx })
-      await options.setup?.(ownerCtx, agent)
+      await request.setup?.(ownerCtx, agent)
       await registerTestAgent(ctx, agent)
       return { agent, dispose: () => data.close() }
     },
@@ -191,7 +175,7 @@ describe('sessions.fork', () => {
       const sourceId = sid('requires-migration')
       const memoryCtx = new Context()
       onTestFinished(() => memoryCtx.fiber.dispose())
-      await memoryCtx.plugin(MemorySessionDataService)
+      await memoryCtx.use(MemorySessionDataService)
       const source = await createUnpublishedSession(memoryCtx, { id: sourceId, meta: { cwd: '/proj' } })
       const snapshot: SessionPersistenceSnapshot = {
         header: source.header,
@@ -266,7 +250,7 @@ describe('sessions.fork', () => {
       const sourceId = sid('attached-during-stat')
       const memoryCtx = new Context()
       onTestFinished(() => memoryCtx.fiber.dispose())
-      await memoryCtx.plugin(MemorySessionDataService)
+      await memoryCtx.use(MemorySessionDataService)
       const source = await createUnpublishedSession(memoryCtx, { id: sourceId, meta: { cwd: '/proj' } })
       const snapshot: SessionPersistenceSnapshot = {
         header: source.header,
@@ -327,7 +311,7 @@ describe('sessions.fork', () => {
     try {
       await mountAgentLoopTestDependencies(ctx)
       const harness = await mountAgentLoopTestHarness(ctx)
-      await ctx.plugin(TokenMeter)
+      await ctx.use(TokenMeter)
       await installSessionReadTestServices(ctx)
       const compact = new BasicCompactionEngine(ctx, { auto: false })
       const adapter = new MockAdapter([

@@ -65,6 +65,25 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   }
 }
 
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Cross-plugin navigation into the Settings dialog; present while the dialog's host has access. */
+    settingsNavigation: {
+      /**
+       * Open the Settings dialog on a section. An unknown section opens the dialog on its default section.
+       * @param target - Section to show.
+       */
+      open(target: SettingsTarget): void
+    }
+  }
+}
+
+/** A Settings section another plugin can open. */
+export interface SettingsTarget {
+  /** `settings.section` entry id, such as `browser`. */
+  readonly section: string
+}
+
 /** Dictionary namespace owned by this plugin (shell chrome + General copy). */
 const NS = 'settings'
 
@@ -73,7 +92,7 @@ const NS = 'settings'
  * ui-settings' apply, whose activation order relative to this one is NOT
  * constrained; registrations depend on their slots through `slots.inject()`.
  */
-export const inject = ['slots', 'locale', 'connection', 'remote', 'remote.settings', 'configForms', 'shortcuts', 'modules', 'remoteAccess']
+export const inject = ['slots', 'locale', 'connection', 'remote', 'remote:settings', 'configForms', 'shortcuts', 'modules', 'remoteAccess']
 
 /**
  * Register the `settings` dictionaries, the chrome content, and the General
@@ -271,6 +290,9 @@ export function apply(ctx: ClientContext): void {
         },
       })
 
+      const disposeNavigation = ctx.reflect.provide('settingsNavigation', {
+        open: (target: SettingsTarget) => { shellInstance.actions.openSection(target.section) },
+      })
       const disposeSlot = ctx.slots.register({
         name: 'sidebar.settings',
         locale: NS,
@@ -287,7 +309,7 @@ export function apply(ctx: ClientContext): void {
         },
         inject: shellInjected,
       }, SettingsRoot)
-      return () => { disposeCommand(); disposeSlot() }
+      return () => { disposeCommand(); void disposeNavigation(); disposeSlot() }
     }))
 
   ctx.slots.inject('settings.trigger', () =>

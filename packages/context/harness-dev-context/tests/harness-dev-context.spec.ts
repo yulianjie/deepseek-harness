@@ -83,12 +83,13 @@ async function promptLoop(systemPromptUpdate: SystemPromptUpdate | undefined) {
   await mountAgentLoopTestDependencies(ctx)
   const adapter = new RecordingAdapter(systemPromptUpdate)
   ctx.llm.registerAdapter([ROUTE.provider], adapter)
-  await ctx.plugin(HarnessDevContext)
+  await ctx.use(HarnessDevContext)
   const harness = await mountAgentLoopTestHarness(ctx)
-  /** Resume the Session's complete log under a new Agent, as a restarted process does. */
-  const resume = async (session: Session, id: string): Promise<Agent> => (await ctx.agents.create({
-    sessionId: brandString<SessionId>(id), agentOptions: ROUTE, seed: [...session.snapshotEvents()],
-  })).agent
+  /** Import the Session's complete log under a new Agent. */
+  const resume = async (session: Session, id: string): Promise<Agent> => {
+    const data = await ctx.sessionData.create(brandString<SessionId>(id), undefined, { seed: session.snapshotEvents() })
+    return (await ctx.agents.createFromData(data, { agentOptions: ROUTE })).agent
+  }
   /** One turn under an earlier release: the given paragraphs and no value contexts. */
   const earlierSession = async (source = LEGACY_SOURCE, web = LEGACY_WEB): Promise<Agent> => {
     const earlierRelease = ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
@@ -138,7 +139,7 @@ describe('harness-dev-context', () => {
     onTestFinished(() => ctx.fiber.dispose())
     provideWebServices(ctx)
     await mountAgentLoopTestDependencies(ctx)
-    const fiber = ctx.plugin(HarnessDevContext)
+    const fiber = ctx.use(HarnessDevContext)
     await fiber
     const assembly = await ctx.systemPrompt.assemble()
     expect(assembly.sections.filter(entry => entry.name === 'harness:source' || entry.name === 'app:web-surface')

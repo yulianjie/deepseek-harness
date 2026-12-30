@@ -206,7 +206,8 @@ it.skipIf(process.platform !== 'darwin')('keeps system requests pending until fr
   await expect.poll(() => panel.getAttribute('aria-busy')).toBe('false')
   await compareOrRefreshGolden(expected, await captureStableAria(page, '[data-cua-settings]', scaffold.workspaceCwd), webSnapshotMode())
   const systemInput = panel.getByRole('switch', { name: 'Allow requests to use the system mouse and keyboard', exact: true })
-  for (const allowed of [true, false]) {
+  expect(await systemInput.getAttribute('aria-checked')).toBe('true')
+  for (const allowed of [false, true]) {
     await systemInput.click()
     await expect.poll(() => systemInput.getAttribute('aria-checked')).toBe(String(allowed))
     expect(scaffold.ctx.cuaAccess.systemInputConfiguration()).toEqual({ blocked: !allowed, writable: true })
@@ -224,12 +225,12 @@ it.skipIf(process.platform !== 'darwin')('keeps system requests pending until fr
   expect(await previewSwitch.count()).toBe(0)
   expect(await preferences.getByText('Show live previews', { exact: true }).count()).toBe(0)
   expect(scaffold.ctx.get('cuaPreviewPreference')?.blocked.get()).toBe(false)
-  expect(scaffold.ctx.cuaAccess.systemInputConfiguration()).toEqual({ blocked: true, writable: true })
+  expect(scaffold.ctx.cuaAccess.systemInputConfiguration()).toEqual({ blocked: false, writable: true })
   for (const visible of [false, true]) {
     await animationsSwitch.click()
     await expect.poll(() => animationsSwitch.getAttribute('aria-checked')).toBe(String(visible))
     await expect.poll(() => scaffold.ctx.get('cuaAnimationPreference')?.blocked.get()).toBe(!visible)
-    expect(scaffold.ctx.cuaAccess.systemInputConfiguration()).toEqual({ blocked: true, writable: true })
+    expect(scaffold.ctx.cuaAccess.systemInputConfiguration()).toEqual({ blocked: false, writable: true })
   }
   const castRow = (await scaffold.ctx.pluginManager.listPlugins()).find(row => row.patchId === 'app-cast')!
   await scaffold.ctx.pluginManager.setPluginEnabled(castRow.entryId, false)
@@ -421,7 +422,7 @@ it.skipIf(process.platform !== 'darwin' && process.platform !== 'win32')('shows 
   const panel = page.locator('[data-cua-settings]')
   const guidance = panel.locator('[data-cua-guidance]')
   await guidance.getByText('Make sure the app allows automation, and use caution.', { exact: true }).waitFor()
-  await guidance.getByText(/We recommend using PTC mode/).waitFor()
+  await guidance.getByText(/We recommend Agent Mode.*apps you authorize/).waitFor()
   expect(await guidance.textContent()).not.toContain('pnpm run build:native')
   expect(await guidance.textContent()).not.toContain('helperPath')
   const firstSetting = panel.getByRole('heading', { name: process.platform === 'win32' ? 'Saved application permissions' : 'System permissions', exact: true })

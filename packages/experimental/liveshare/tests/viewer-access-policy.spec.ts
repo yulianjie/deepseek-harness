@@ -50,6 +50,7 @@ const GLOBAL_ACTIONS = [
 ] as const
 /** Session reads the served page's startup and render paths need; see {@link GLOBAL_ACTIONS}. */
 const SESSION_READS = [
+  'agentPresets/label',
   'commands/list', 'fileReferences/list', 'fileUploads/upload', 'goals/get', 'goals/edit',
   'goals/clear', 'goals/complete', 'goals/create', 'goals/pause', 'goals/resume', 'job/list', 'job/follow',
   'session/attachment', 'session/control',
@@ -149,8 +150,8 @@ function facts(
 async function fixture(options: FixtureOptions = {}) {
   const ctx = new Context()
   roots.push(ctx)
-  await ctx.plugin(TypertRegistry)
-  await ctx.plugin(RemoteAccessService)
+  await ctx.use(TypertRegistry)
+  await ctx.use(RemoteAccessService)
   const access = ctx.remoteAccess
   const capabilities: CapabilityState = { catalog: [], policies: [], offerReads: 0 }
   access.registerPolicy('share-viewer', createViewerAccessPolicy(facts(options, capabilities)))
@@ -198,7 +199,7 @@ describe('share reader access policy', () => {
     const { decide } = await fixture()
     for (const action of GLOBAL_ACTIONS) expect(decide(action, GLOBAL)).toEqual(ALLOW)
     for (const action of ['settings/describe', 'goals/get', 'session/events', 'session/follow', 'session/create',
-      'session/search', 'event:api-session/status'] as const) {
+      'session/searchStream', 'event:api-session/status'] as const) {
       expect(decide(action, GLOBAL)).toEqual(deny('liveshare/read-only'))
     }
   })
@@ -303,6 +304,18 @@ describe('share reader access policy', () => {
     expect(decide('workspace/follow', workspace('private-ws'))).toEqual(deny('liveshare/read-only'))
     expect(decide('workspace/follow', workspace('missing-ws'))).toEqual(deny('liveshare/read-only'))
     expect(decide('workspace/rename', workspace('shared-ws'))).toEqual(deny('liveshare/read-only'))
+  })
+
+  it('refuses to replace the resources of a saved environment', async () => {
+    const { decide } = await fixture()
+    // The request names an environment and no Workspace, so the write is decided on the global resource.
+    expect(decide('workspace/updateEnvironment', GLOBAL)).toEqual(deny('liveshare/read-only'))
+  })
+
+  it('refuses to answer which directories exist on the owner\'s machine', async () => {
+    const { decide } = await fixture()
+    // The check accepts any path, so a viewer that could call it would learn the owner's directory layout.
+    expect(decide('workspace/checkResources', GLOBAL)).toEqual(deny('liveshare/read-only'))
   })
 
   it('allows forking the shared Session and the reader’s own active fork while the share’s switch is on', async () => {
@@ -467,7 +480,7 @@ describe('viewer page startup contract', () => {
 
   it('keeps the owner’s own surfaces refused and out of the reader’s snapshot', async () => {
     const { decide, grants } = await fixture()
-    const ownerOnly = ['account/watch', 'account/getNotifications', 'account/getNotificationContent', 'account/reportNotificationEvent',
+    const ownerOnly = ['account/watch', 'accountNotifications/getNotifications', 'accountNotifications/getNotificationContent', 'accountNotifications/reportNotificationEvent',
       'settings/describe',
       'credentials/describe', 'pluginManager/listPlugins', 'schedule/catalog', 'schedule/create',
       'schedule/deliveryLimits', 'schedule/deleteInactive', 'schedule/edit', 'schedule/history',
